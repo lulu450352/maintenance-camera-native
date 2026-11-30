@@ -1,0 +1,36 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {webcrypto} from 'node:crypto';
+if(!globalThis.crypto)globalThis.crypto=webcrypto;
+const source=await readFile(new URL('./worker.js',import.meta.url),'utf8');
+const {default:worker}=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
+const kp=await crypto.subtle.generateKey({name:'RSASSA-PKCS1-v1_5',modulusLength:2048,publicExponent:new Uint8Array([1,0,1]),hash:'SHA-256'},true,['sign','verify']);
+const jwk={...(await crypto.subtle.exportKey('jwk',kp.publicKey)),kid:'test'};
+const adminUID='nSHRcFPMduPFksz3fViCHv1hI2l1';
+globalThis.fetch=async(url)=>new Response(JSON.stringify(String(url).includes('accounts:lookup')?{users:[{localId:adminUID,validSince:'0'}]}:{keys:[jwk]}),{headers:{'Content-Type':'application/json'}});
+const enc=x=>Buffer.from(JSON.stringify(x)).toString('base64url');
+async function token(uid,provider='anonymous',aud='chiayi-camera-pro'){let now=Math.floor(Date.now()/1000),input=enc({alg:'RS256',kid:'test'})+'.'+enc({sub:uid,aud,iss:'https://securetoken.google.com/'+aud,exp:now+3600,iat:now,auth_time:now,firebase:{sign_in_provider:provider}});let sig=await crypto.subtle.sign('RSASSA-PKCS1-v1_5',kp.privateKey,new TextEncoder().encode(input));return input+'.'+Buffer.from(sig).toString('base64url')}
+let data=new Map();const bucket={async put(k,v,o){let b=typeof v==='string'?new TextEncoder().encode(v):v;data.set(k,{key:k,bytes:b,size:b.length,customMetadata:o?.customMetadata});},async get(k){let o=data.get(k);return o?{...o,body:o.bytes,json:async()=>JSON.parse(new TextDecoder().decode(o.bytes))}:null},async head(k){return data.get(k)||null},async delete(k){data.delete(k)},async list({prefix}){return {objects:[...data.values()].filter(o=>o.key.startsWith(prefix)),truncated:false}}};
+const env={PHOTOS:bucket};const user=await token('user1'),other=await token('user2'),admin=await token(adminUID,'password'),wrong=await token('user1','anonymous','wrong');
+function call(path,method='GET',t='',body){return worker.fetch(new Request('https://test.example'+path,{method,headers:{...(t?{Authorization:'Bearer '+t}:{}),'Content-Type':'application/json','CF-Connecting-IP':'192.0.2.1'},...(body?{body:JSON.stringify(body)}:{})}),env)}
+const photo={jpeg:Buffer.from([255,216,0,255,217]).toString('base64'),capturedAt:Date.now(),station:'測試站',task:'測試',engineer:'測試工程師'};
+assert.equal((await (await call('/health')).json()).r2,true);
+assert.equal((await call('/api/admin/devices')).status,401);
+assert.equal((await call('/api/admin/devices','GET',wrong)).status,401);
+assert.equal((await call('/api/admin/devices','GET',user)).status,403);
+assert.equal((await call('/api/register','POST',user,{consent:false})).status,400);
+assert.equal((await call('/api/photo/p1','PUT',user,photo)).status,403);
+assert.equal((await (await call('/api/register','POST',user,{consent:true,noticeVersion:'2026-11-30',device:'iPhone'})).json()).status,'pending');
+assert.equal((await call('/api/photo/p1','PUT',user,photo)).status,403);
+assert.equal((await call('/api/admin/device/user1','POST',admin,{status:'approved'})).status,200);
+assert.equal((await call('/api/photo/p1','PUT',user,photo)).status,200);
+assert.equal((await call('/api/admin/photo/user1/p1','GET',other)).status,403);
+assert.equal((await call('/api/photo/p1','PUT',other,photo)).status,403);
+assert.equal((await call('/api/photo/p1','PUT',user,{...photo,station:'修改測試站'})).status,200);
+let rows=(await (await call('/api/admin/photos','GET',admin)).json()).items;assert.equal(rows.length,1);assert.equal(rows[0].station,'修改測試站');
+assert.equal((await call('/api/admin/photo/user1/p1','GET',admin)).status,200);
+assert.equal((await call('/api/admin/device/user1','POST',admin,{status:'blocked'})).status,200);
+assert.equal((await call('/api/photo/p2','PUT',user,photo)).status,403);
+assert.equal((await call('/api/admin/photo/user1/p1','DELETE',admin)).status,200);
+assert.equal((await call('/api/admin/photo/user1/p1','GET',admin)).status,404);
+console.log('PASS: mocked Firebase signed tokens and private R2; authorization, opt-in, device approval, photo update, isolation, block and deletion');

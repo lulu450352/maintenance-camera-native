@@ -1,0 +1,172 @@
+import UIKit
+import WebKit
+import AVKit
+import AVFoundation
+
+@main
+final class AppDelegate: UIResponder, UIApplicationDelegate {
+    var window: UIWindow?
+    func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        let window = UIWindow(frame: UIScreen.main.bounds)
+        window.rootViewController = CameraController(); window.makeKeyAndVisible(); self.window = window
+        return true
+    }
+}
+
+final class CameraController: UIViewController, WKScriptMessageHandlerWithReply, WKUIDelegate, WKNavigationDelegate {
+    private let engine = CameraEngine()
+    private let store = PhotoStore()
+    private var web: WKWebView!
+    private var hardware: AVCaptureEventInteraction?
+    private var layoutRect = CGRect.zero
+    private var loaded = false
+    private var promptActive = false
+    private var orientationPort = "right"
+    private var appSettingsKey = "camera-pro-native-v4-settings"
+    private var observers: [NSObjectProtocol] = []
+    override var prefersStatusBarHidden: Bool { true }
+    override var preferredStatusBarStyle: UIStatusBarStyle { .lightContent }
+    override var prefersHomeIndicatorAutoHidden: Bool { true }
+    override func viewDidLoad() {
+        super.viewDidLoad(); view.backgroundColor = .black
+        engine.preview.videoGravity = .resizeAspectFill
+        view.layer.addSublayer(engine.preview)
+        engine.preview.isHidden = true
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = .default();config.allowsInlineMediaPlayback = true
+        config.setURLSchemeHandler(store,forURLScheme:"nativephoto")
+        config.userContentController.addScriptMessageHandler(self,contentWorld:.page,name:"native")
+        web = WKWebView(frame:.zero,configuration:config)
+        web.isOpaque = false;web.backgroundColor = .clear;web.underPageBackgroundColor = .clear;web.scrollView.backgroundColor = .clear
+        web.scrollView.contentInsetAdjustmentBehavior = .never;web.scrollView.bounces = false;web.scrollView.isScrollEnabled = false
+        web.uiDelegate = self;web.navigationDelegate = self
+        web.translatesAutoresizingMaskIntoConstraints = false;view.addSubview(web)
+        NSLayoutConstraint.activate([web.leadingAnchor.constraint(equalTo:view.safeAreaLayoutGuide.leadingAnchor),web.trailingAnchor.constraint(equalTo:view.safeAreaLayoutGuide.trailingAnchor),web.topAnchor.constraint(equalTo:view.safeAreaLayoutGuide.topAnchor),web.bottomAnchor.constraint(equalTo:view.safeAreaLayoutGuide.bottomAnchor)])
+        if #available(iOS 17.2, *) {
+            let handler: (AVCaptureEvent) -> Void = { [weak self] event in
+                if event.phase == .ended { self?.js("window.nativeHardwareShutter?.()") }
+            }
+            let interaction=AVCaptureEventInteraction(primary:handler,secondary:handler);interaction.isEnabled=false;view.addInteraction(interaction);hardware=interaction
+        }
+        UIDevice.current.beginGeneratingDeviceOrientationNotifications()
+        let nc=NotificationCenter.default
+        observers.append(nc.addObserver(forName:UIDevice.orientationDidChangeNotification,object:nil,queue:.main){[weak self] _ in self?.syncOrientation()})
+        observers.append(nc.addObserver(forName:UIApplication.didEnterBackgroundNotification,object:nil,queue:.main){[weak self] _ in self?.background()})
+        observers.append(nc.addObserver(forName:UIApplication.willEnterForegroundNotification,object:nil,queue:.main){[weak self] _ in self?.foreground()})
+        observers.append(nc.addObserver(forName:AVCaptureSession.wasInterruptedNotification,object:engine.session,queue:.main){[weak self] _ in self?.background()})
+        observers.append(nc.addObserver(forName:AVCaptureSession.interruptionEndedNotification,object:engine.session,queue:.main){[weak self] _ in if UIApplication.shared.applicationState == .active { self?.foreground() }})
+        if let file=Bundle.main.url(forResource:"index",withExtension:"html",subdirectory:"Resources") { web.loadFileURL(file,allowingReadAccessTo:file.deletingLastPathComponent()) }
+        else { web.loadHTMLString("<h1>App 資源缺失，請重新編譯</h1>",baseURL:nil) }
+    }
+    deinit { observers.forEach { NotificationCenter.default.removeObserver($0) }; UIDevice.current.endGeneratingDeviceOrientationNotifications() }
+    override func viewDidLayoutSubviews() { super.viewDidLayoutSubviews(); updatePreviewFrame(); syncOrientation() }
+    private func updatePreviewFrame() {
+        CATransaction.begin(); CATransaction.setDisableActions(true)
+        engine.preview.frame = layoutRect.offsetBy(dx:web.frame.minX,dy:web.frame.minY); CATransaction.commit()
+    }
+    private func syncOrientation() {
+        let orientation=view.window?.windowScene?.interfaceOrientation ?? .portrait
+        let av:AVCaptureVideoOrientation
+        switch orientation { case .landscapeLeft:av = .landscapeLeft;case .landscapeRight:av = .landscapeRight;case .portraitUpsideDown:av = .portraitUpsideDown;default:av = .portrait }
+        if let c=engine.preview.connection,c.isVideoOrientationSupported { c.videoOrientation=av }
+        engine.orientation(av)
+        let device=UIDevice.current.orientation
+        var angle=0
+        if device == .landscapeLeft { orientationPort="right";angle=90 }
+        else if device == .landscapeRight { orientationPort="left";angle = -90 }
+        if loaded { js("window.nativeOrientation?.('\(orientationPort)',\(angle))") }
+    }
+    private func background() { engine.preview.isHidden=true;hardware?.isEnabled=false;engine.stop();js("window.nativeBackground?.()") }
+    private func foreground() { if loaded { js("window.nativeForeground?.()") } }
+    private func js(_ code:String) { DispatchQueue.main.async { [weak self] in self?.web?.evaluateJavaScript(code,completionHandler:nil) } }
+    func webView(_ webView:WKWebView,didFinish navigation:WKNavigation!) { loaded=true;syncOrientation() }
+    func webView(_ webView:WKWebView,decidePolicyFor navigationAction:WKNavigationAction,decisionHandler:@escaping(WKNavigationActionPolicy)->Void) {
+        guard let u=navigationAction.request.url else {decisionHandler(.cancel);return}
+        decisionHandler(u.isFileURL || u.scheme=="about" || u.scheme=="nativephoto" ? .allow:.cancel)
+    }
+    func webView(_ webView:WKWebView,runJavaScriptAlertPanelWithMessage message:String,initiatedByFrame frame:WKFrameInfo,completionHandler:@escaping()->Void) {
+        let a=UIAlertController(title:"維運相機 Pro",message:message,preferredStyle:.alert);a.addAction(UIAlertAction(title:"確定",style:.default){_ in completionHandler()});present(a,animated:true)
+    }
+    func webView(_ webView:WKWebView,runJavaScriptConfirmPanelWithMessage message:String,initiatedByFrame frame:WKFrameInfo,completionHandler:@escaping(Bool)->Void) {
+        let a=UIAlertController(title:"確認",message:message,preferredStyle:.alert);a.addAction(UIAlertAction(title:"取消",style:.cancel){_ in completionHandler(false)});a.addAction(UIAlertAction(title:"確定",style:.default){_ in completionHandler(true)});present(a,animated:true)
+    }
+    func webView(_ webView:WKWebView,runJavaScriptTextInputPanelWithPrompt prompt:String,defaultText:String?,initiatedByFrame frame:WKFrameInfo,completionHandler:@escaping(String?)->Void) {
+        let a=UIAlertController(title:prompt,message:nil,preferredStyle:.alert);a.addTextField{$0.text=defaultText};a.addAction(UIAlertAction(title:"取消",style:.cancel){_ in completionHandler(nil)});a.addAction(UIAlertAction(title:"確定",style:.default){_ in completionHandler(a.textFields?.first?.text)});present(a,animated:true)
+    }
+    private func presentFile(_ url:URL,completion:@escaping()->Void) {
+        DispatchQueue.main.async {
+            let a=UIActivityViewController(activityItems:[url],applicationActivities:nil)
+            if let p=a.popoverPresentationController {p.sourceView=self.view;p.sourceRect=CGRect(x:self.view.bounds.midX,y:self.view.bounds.midY,width:1,height:1)}
+            a.completionWithItemsHandler={_,_,_,_ in try? FileManager.default.removeItem(at:url.deletingLastPathComponent());completion()}
+            self.present(a,animated:true)
+        }
+    }
+    private func tempFile(_ name:String) throws -> URL {
+        let safe=(name as NSString).lastPathComponent
+        guard !safe.isEmpty,safe != ".",safe != ".." else {throw CameraFailure(message:"無效檔名")}
+        let dir=FileManager.default.temporaryDirectory.appendingPathComponent("export-"+UUID().uuidString,isDirectory:true)
+        try FileManager.default.createDirectory(at:dir,withIntermediateDirectories:true);return dir.appendingPathComponent(safe)
+    }
+    func userContentController(_ userContentController:WKUserContentController,didReceive message:WKScriptMessage,replyHandler:@escaping(Any?,String?)->Void) {
+        guard message.frameInfo.isMainFrame,let b=message.body as? [String:Any],let op=b["op"] as? String else {replyHandler(nil,"無效請求");return}
+        let ok:(Any?)->Void={v in DispatchQueue.main.async{replyHandler(v ?? NSNull(),nil)}}
+        let fail:(Error)->Void={e in DispatchQueue.main.async{replyHandler(nil,e.localizedDescription)}}
+        func finish<T>(_ result:Result<T,Error>) {switch result{case .success(let value):ok(value);case .failure(let e):fail(e)}}
+        func number(_ k:String,_ def:Double=0)->Double{(b[k] as? NSNumber)?.doubleValue ?? def}
+        switch op {
+        case "rect": layoutRect=CGRect(x:number("x"),y:number("y"),width:max(0,number("w")),height:max(0,number("h")));updatePreviewFrame();ok(true)
+        case "start":
+            guard UIApplication.shared.applicationState != .background else {fail(CameraFailure(message:"App 不在前景"));return}
+            engine.start(front:b["front"] as? Bool ?? false,macro:b["macro"] as? Bool ?? false,profile:b["profile"] as? String ?? "balanced",zoom:number("zoom",1),torch:b["torch"] as? String ?? "off") { result in
+                DispatchQueue.main.async { if case .success = result { self.engine.preview.isHidden=false;self.syncOrientation() };finish(result) }
+            }
+        case "stop":engine.preview.isHidden=true;hardware?.isEnabled=false;engine.stop();ok(true)
+        case "zoom":engine.zoom(number("value",1)){finish($0)}
+        case "torch":engine.torch(b["mode"] as? String ?? "off"){e in if let e=e{fail(e)}else{ok(true)}}
+        case "focus":let p=CGPoint(x:number("x")-layoutRect.minX,y:number("y")-layoutRect.minY);let sensor=engine.preview.captureDevicePointConverted(fromLayerPoint:p);engine.focus(sensor){finish($0)}
+        case "manualFocus":engine.manualFocus(Float(number("value",0.5))){e in if let e=e{fail(e)}else{ok(true)}}
+        case "autoFocus":engine.autoFocus{e in if let e=e{fail(e)}else{ok(true)}}
+        case "hardware":hardware?.isEnabled=b["enabled"] as? Bool ?? false;ok(true)
+        case "capture":engine.capture(profile:b["profile"] as? String ?? "balanced",torch:b["torch"] as? String ?? "off"){r in switch r{case .success(let d):ok(["jpeg":d.base64EncodedString()]);case .failure(let e):fail(e)}}
+        case "cloudHTTP":
+            guard let raw=b["url"] as? String,let url=URL(string:raw),url.scheme=="https",url.port==nil,url.user==nil,url.password==nil,let host=url.host, ["camera-pro-api.bii7456321.workers.dev","identitytoolkit.googleapis.com","securetoken.googleapis.com"].contains(host) else {fail(CameraFailure(message:"雲端網址不允許"));return}
+            let method=b["method"] as? String ?? "GET"
+            guard ["GET","POST","PUT"].contains(method) else {fail(CameraFailure(message:"不支援的網路請求"));return}
+            var r=URLRequest(url:url,cachePolicy:.reloadIgnoringLocalCacheData,timeoutInterval:30);r.httpMethod=method
+            if let content=b["body"] as? String,let bytes=content.data(using:.utf8),bytes.count<=550000 {r.httpBody=bytes}
+            if let type=b["contentType"] as? String {r.setValue(type,forHTTPHeaderField:"Content-Type")}
+            if host=="camera-pro-api.bii7456321.workers.dev",let token=b["token"] as? String {r.setValue("Bearer "+token,forHTTPHeaderField:"Authorization")}
+            URLSession.shared.dataTask(with:r){data,response,error in
+                if let error=error {fail(error);return}
+                guard let resp=response as? HTTPURLResponse,let data=data,let value=String(data:data,encoding:.utf8) else {fail(CameraFailure(message:"無法讀取雲端回覆"));return}
+                ok(["status":resp.statusCode,"text":value])
+            }.resume()
+        case "settingsGet":ok(UserDefaults.standard.dictionary(forKey:appSettingsKey))
+        case "settingsSet":if let v=b["value"] as? [String:Any],PropertyListSerialization.propertyList(v,isValidFor:.binary){UserDefaults.standard.set(v,forKey:appSettingsKey);ok(true)}else{fail(CameraFailure(message:"設定格式錯誤"))}
+        case "photosPermission":store.permission{allowed in if allowed{ok(true)}else{fail(CameraFailure(message:"請開啟照片加入權限"))}}
+        case "savePhotos":store.saveToPhotos(b["files"] as? [[String:Any]] ?? []){finish($0)}
+        case "put","all","get","remove","storageSize","backup","exportFile":
+            store.queue.async {
+                do {
+                    switch op {
+                    case "put":guard let r=b["record"] as? [String:Any],let o=b["original"] as? String,let m=b["marked"] as? String,let ob=Data(base64Encoded:o),let mb=Data(base64Encoded:m) else{throw CameraFailure(message:"無效照片資料")};try self.store.put(r,original:ob,marked:mb);ok(true)
+                    case "all":ok(try self.store.all())
+                    case "get":let id=b["id"] as? String ?? "";let dir=try self.store.folder(id);if FileManager.default.fileExists(atPath:dir.path){ok(try self.store.get(id))}else{ok(nil)}
+                    case "remove":try self.store.remove(b["ids"] as? [String] ?? []);ok(true)
+                    case "storageSize":ok(self.store.size())
+                    case "exportFile":guard let s=b["base64"] as? String,let d=Data(base64Encoded:s) else{throw CameraFailure(message:"無效匯出資料")};let u=try self.tempFile(b["name"] as? String ?? "export.json");try d.write(to:u);self.presentFile(u){ok(true)}
+                    case "backup":
+                        let u=try self.tempFile("camera-v4-backup-\(Int(Date().timeIntervalSince1970)).json")
+                        FileManager.default.createFile(atPath:u.path,contents:nil)
+                        let h=try FileHandle(forWritingTo:u);defer{try? h.close()}
+                        try h.write(contentsOf:Data("{\"version\":2,\"settings\":".utf8));try h.write(contentsOf:JSONSerialization.data(withJSONObject:b["settings"] as? [String:Any] ?? [:]));try h.write(contentsOf:Data(",\"photos\":[".utf8))
+                        let rs=try self.store.all();for (i,r) in rs.enumerated(){guard let id=r["id"] as? String else{continue};var full=try self.store.get(id);for k in ["original","marked"]{full[k]="data:image/jpeg;base64,"+(full[k] as? String ?? "")};if i>0{try h.write(contentsOf:Data(",".utf8))};try h.write(contentsOf:JSONSerialization.data(withJSONObject:full))}
+                        try h.write(contentsOf:Data("]}".utf8));try h.synchronize();self.presentFile(u){ok(true)}
+                    default:break
+                    }
+                } catch {fail(error)}
+            }
+        default:fail(CameraFailure(message:"未支援的功能"))
+        }
+    }
+}
