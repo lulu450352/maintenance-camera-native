@@ -16,17 +16,26 @@ jobs:
       - name: Checkout source
         uses: actions/checkout@v4
 
-      - name: Check Xcode
-        run: xcodebuild -version
-
       - name: Build CameraPro
+        run: bash scripts/build-unsigned.sh
+
+      - name: Prepare and verify IPA
         run: |
-          bash scripts/build-unsigned.sh
+          APP="$PWD/build/ipa/Payload/CameraPro.app"
+          plutil -convert xml1 "$APP/Info.plist"
+          plutil -lint "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c "Print CFBundleIdentifier" "$APP/Info.plist"
+          codesign --force --sign - --timestamp=none "$APP"
+          codesign --verify --strict --verbose=2 "$APP"
+          ditto -c -k --norsrc --keepParent \
+            "$PWD/build/ipa/Payload" \
+            "$PWD/build/CameraPro-v4.1.0-r3.ipa"
+          unzip -t build/CameraPro-v4.1.0-r3.ipa
 
       - name: Upload IPA
         uses: actions/upload-artifact@v4
         with:
-          name: CameraPro-V4.1.0-IPA
-          path: build/*.ipa
+          name: CameraPro-V4.1.0-R3
+          path: build/CameraPro-v4.1.0-r3.ipa
           if-no-files-found: error
           retention-days: 7
