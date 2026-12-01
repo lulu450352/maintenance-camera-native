@@ -16,26 +16,63 @@ jobs:
       - name: Checkout source
         uses: actions/checkout@v4
 
+      - name: Fix iOS bundle structure
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          Path('CameraPro/Resources').rename('CameraPro/CameraWeb')
+
+          changes = {
+              'CameraPro/App.swift': [
+                  ('subdirectory:"Resources"', 'subdirectory:"CameraWeb"')
+              ],
+              'CameraPro.xcodeproj/project.pbxproj': [
+                  ('path = "Resources";', 'path = "CameraWeb";')
+              ],
+              'project.yml': [
+                  ('- Resources', '- CameraWeb'),
+                  ('CameraPro/Resources', 'CameraPro/CameraWeb')
+              ],
+              'scripts/build-unsigned.sh': [
+                  ('/Resources/index.html', '/CameraWeb/index.html')
+              ]
+          }
+
+          for name, pairs in changes.items():
+              p = Path(name)
+              s = p.read_text()
+              for old, new in pairs:
+                  assert s.count(old) == 1, (name, old)
+                  s = s.replace(old, new)
+              p.write_text(s)
+
+          assert Path('CameraPro/CameraWeb/index.html').is_file()
+          print('iOS bundle structure fixed successfully')
+          PY
+
       - name: Build CameraPro
         run: bash scripts/build-unsigned.sh
 
       - name: Prepare and verify IPA
         run: |
           APP="$PWD/build/ipa/Payload/CameraPro.app"
-          plutil -convert xml1 "$APP/Info.plist"
+          test ! -d "$APP/Resources"
+          test -f "$APP/CameraWeb/index.html"
           plutil -lint "$APP/Info.plist"
           /usr/libexec/PlistBuddy -c "Print CFBundleIdentifier" "$APP/Info.plist"
+          xattr -cr "$APP"
           codesign --force --sign - --timestamp=none "$APP"
           codesign --verify --strict --verbose=2 "$APP"
           ditto -c -k --norsrc --keepParent \
             "$PWD/build/ipa/Payload" \
-            "$PWD/build/CameraPro-v4.1.0-r3.ipa"
-          unzip -t build/CameraPro-v4.1.0-r3.ipa
+            "$PWD/build/CameraPro-v4.1.0-r4.ipa"
+          unzip -t build/CameraPro-v4.1.0-r4.ipa
 
       - name: Upload IPA
         uses: actions/upload-artifact@v4
         with:
-          name: CameraPro-V4.1.0-R3
-          path: build/CameraPro-v4.1.0-r3.ipa
+          name: CameraPro-V4.1.0-R4
+          path: build/CameraPro-v4.1.0-r4.ipa
           if-no-files-found: error
           retention-days: 7
