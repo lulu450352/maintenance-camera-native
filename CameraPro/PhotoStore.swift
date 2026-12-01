@@ -70,7 +70,9 @@ final class PhotoStore: NSObject, WKURLSchemeHandler {
     }
     func webView(_ webView:WKWebView,stop urlSchemeTask:WKURLSchemeTask) {}
     func permission(_ completion:@escaping(Bool)->Void) {
-        PHPhotoLibrary.requestAuthorization(for:.addOnly) { status in completion(status == .authorized || status == .limited) }
+        let status=PHPhotoLibrary.authorizationStatus(for:.addOnly)
+        if status == .notDetermined { PHPhotoLibrary.requestAuthorization(for:.addOnly) { status in completion(status == .authorized || status == .limited) } }
+        else { completion(status == .authorized || status == .limited) }
     }
     // Serial transactions preserve submission order; creationDate uses real capture time.
     func saveToPhotos(_ files:[[String:Any]],completion:@escaping(Result<Int,Error>)->Void) {

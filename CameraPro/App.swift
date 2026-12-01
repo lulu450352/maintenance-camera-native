@@ -20,7 +20,8 @@ final class CameraController: UIViewController, WKScriptMessageHandlerWithReply,
     private var hardware: AVCaptureEventInteraction?
     private var layoutRect = CGRect.zero
     private var loaded = false
-    private var promptActive = false
+    private var lastInterfaceOrientation: UIInterfaceOrientation?
+    private var lastOrientationMessage = ""
     private var orientationPort = "right"
     private var appSettingsKey = "camera-pro-native-v4-settings"
     private var observers: [NSObjectProtocol] = []
@@ -44,7 +45,12 @@ final class CameraController: UIViewController, WKScriptMessageHandlerWithReply,
         NSLayoutConstraint.activate([web.leadingAnchor.constraint(equalTo:view.safeAreaLayoutGuide.leadingAnchor),web.trailingAnchor.constraint(equalTo:view.safeAreaLayoutGuide.trailingAnchor),web.topAnchor.constraint(equalTo:view.safeAreaLayoutGuide.topAnchor),web.bottomAnchor.constraint(equalTo:view.safeAreaLayoutGuide.bottomAnchor)])
         if #available(iOS 17.2, *) {
             let handler: (AVCaptureEvent) -> Void = { [weak self] event in
-                if event.phase == .ended { self?.js("window.nativeHardwareShutter?.()") }
+                guard event.phase == .ended else { return }
+                DispatchQueue.main.async { [weak self] in
+                    guard let self = self, self.hardware?.isEnabled == true,
+                          UIApplication.shared.applicationState == .active else { return }
+                    self.web.evaluateJavaScript("window.nativeHardwareShutter?.()", completionHandler: nil)
+                }
             }
             let interaction=AVCaptureEventInteraction(primary:handler,secondary:handler);interaction.isEnabled=false;view.addInteraction(interaction);hardware=interaction
         }
@@ -52,30 +58,30 @@ final class CameraController: UIViewController, WKScriptMessageHandlerWithReply,
         let nc=NotificationCenter.default
         observers.append(nc.addObserver(forName:UIDevice.orientationDidChangeNotification,object:nil,queue:.main){[weak self] _ in self?.syncOrientation()})
         observers.append(nc.addObserver(forName:UIApplication.didEnterBackgroundNotification,object:nil,queue:.main){[weak self] _ in self?.background()})
-        observers.append(nc.addObserver(forName:UIApplication.willEnterForegroundNotification,object:nil,queue:.main){[weak self] _ in self?.foreground()})
+        observers.append(nc.addObserver(forName:UIApplication.didBecomeActiveNotification,object:nil,queue:.main){[weak self] _ in self?.foreground()})
         observers.append(nc.addObserver(forName:AVCaptureSession.wasInterruptedNotification,object:engine.session,queue:.main){[weak self] _ in self?.background()})
         observers.append(nc.addObserver(forName:AVCaptureSession.interruptionEndedNotification,object:engine.session,queue:.main){[weak self] _ in if UIApplication.shared.applicationState == .active { self?.foreground() }})
-        if let file=Bundle.main.url(forResource:"index",withExtension:"html",subdirectory:"Resources") { web.loadFileURL(file,allowingReadAccessTo:file.deletingLastPathComponent()) }
+        if let file=Bundle.main.url(forResource:"index",withExtension:"html",subdirectory:"CameraWeb") { web.loadFileURL(file,allowingReadAccessTo:file.deletingLastPathComponent()) }
         else { web.loadHTMLString("<h1>App 資源缺失，請重新編譯</h1>",baseURL:nil) }
     }
     deinit { observers.forEach { NotificationCenter.default.removeObserver($0) }; UIDevice.current.endGeneratingDeviceOrientationNotifications() }
     override func viewDidLayoutSubviews() { super.viewDidLayoutSubviews(); updatePreviewFrame(); syncOrientation() }
     private func updatePreviewFrame() {
         CATransaction.begin(); CATransaction.setDisableActions(true)
-        engine.preview.frame = layoutRect.offsetBy(dx:web.frame.minX,dy:web.frame.minY); CATransaction.commit()
+        let frame = layoutRect.offsetBy(dx:web.frame.minX,dy:web.frame.minY)
+        if engine.preview.frame != frame { engine.preview.frame = frame }; CATransaction.commit()
     }
     private func syncOrientation() {
-        let orientation=view.window?.windowScene?.interfaceOrientation ?? .portrait
+        let orientation=view.window?.windowScene?.interfaceOrientation ?? UIApplication.shared.statusBarOrientation
         let av:AVCaptureVideoOrientation
         switch orientation { case .landscapeLeft:av = .landscapeLeft;case .landscapeRight:av = .landscapeRight;case .portraitUpsideDown:av = .portraitUpsideDown;default:av = .portrait }
-        if let c=engine.preview.connection,c.isVideoOrientationSupported { c.videoOrientation=av }
-        engine.orientation(av)
-        let device=UIDevice.current.orientation
-        var angle=0
-        if device == .landscapeLeft { orientationPort="right";angle=90 }
-        else if device == .landscapeRight { orientationPort="left";angle = -90 }
-        if loaded { js("window.nativeOrientation?.('\(orientationPort)',\(angle))") }
+        if let c=engine.preview.connection,c.isVideoOrientationSupported,c.videoOrientation != av { c.videoOrientation=av }
+        if lastInterfaceOrientation != orientation { lastInterfaceOrientation=orientation;engine.orientation(av) }
+        switch orientation { case .landscapeLeft: orientationPort="right";case .landscapeRight: orientationPort="left";default:break }
+        let message="window.nativeOrientation?.('\(orientationPort)',0)"
+        if loaded && message != lastOrientationMessage { lastOrientationMessage=message;js(message) }
     }
+
     private func background() { engine.preview.isHidden=true;hardware?.isEnabled=false;engine.stop();js("window.nativeBackground?.()") }
     private func foreground() { if loaded { js("window.nativeForeground?.()") } }
     private func js(_ code:String) { DispatchQueue.main.async { [weak self] in self?.web?.evaluateJavaScript(code,completionHandler:nil) } }
@@ -126,21 +132,10 @@ final class CameraController: UIViewController, WKScriptMessageHandlerWithReply,
         case "focus":let p=CGPoint(x:number("x")-layoutRect.minX,y:number("y")-layoutRect.minY);let sensor=engine.preview.captureDevicePointConverted(fromLayerPoint:p);engine.focus(sensor){finish($0)}
         case "manualFocus":engine.manualFocus(Float(number("value",0.5))){e in if let e=e{fail(e)}else{ok(true)}}
         case "autoFocus":engine.autoFocus{e in if let e=e{fail(e)}else{ok(true)}}
-        case "hardware":hardware?.isEnabled=b["enabled"] as? Bool ?? false;ok(true)
-        case "capture":engine.capture(profile:b["profile"] as? String ?? "balanced",torch:b["torch"] as? String ?? "off"){r in switch r{case .success(let d):ok(["jpeg":d.base64EncodedString()]);case .failure(let e):fail(e)}}
-        case "cloudHTTP":
-            guard let raw=b["url"] as? String,let url=URL(string:raw),url.scheme=="https",url.port==nil,url.user==nil,url.password==nil,let host=url.host, ["camera-pro-api.bii7456321.workers.dev","identitytoolkit.googleapis.com","securetoken.googleapis.com"].contains(host) else {fail(CameraFailure(message:"雲端網址不允許"));return}
-            let method=b["method"] as? String ?? "GET"
-            guard ["GET","POST","PUT"].contains(method) else {fail(CameraFailure(message:"不支援的網路請求"));return}
-            var r=URLRequest(url:url,cachePolicy:.reloadIgnoringLocalCacheData,timeoutInterval:30);r.httpMethod=method
-            if let content=b["body"] as? String,let bytes=content.data(using:.utf8),bytes.count<=550000 {r.httpBody=bytes}
-            if let type=b["contentType"] as? String {r.setValue(type,forHTTPHeaderField:"Content-Type")}
-            if host=="camera-pro-api.bii7456321.workers.dev",let token=b["token"] as? String {r.setValue("Bearer "+token,forHTTPHeaderField:"Authorization")}
-            URLSession.shared.dataTask(with:r){data,response,error in
-                if let error=error {fail(error);return}
-                guard let resp=response as? HTTPURLResponse,let data=data,let value=String(data:data,encoding:.utf8) else {fail(CameraFailure(message:"無法讀取雲端回覆"));return}
-                ok(["status":resp.statusCode,"text":value])
-            }.resume()
+        case "hardware":hardware?.isEnabled=(b["enabled"] as? Bool ?? false) && UIApplication.shared.applicationState == .active && !engine.preview.isHidden;ok(true)
+        case "capture":engine.capture(profile:b["profile"] as? String ?? "balanced",torch:b["torch"] as? String ?? "off",willCapture:{[weak self] in self?.js("window.nativeShutterFeedback?.()")}){r in switch r{case .success(let d):ok(["jpeg":d.base64EncodedString()]);case .failure(let e):fail(e)}}
+        case "openSettings":
+            if let url=URL(string:UIApplication.openSettingsURLString) { UIApplication.shared.open(url);ok(true) } else { ok(false) }
         case "settingsGet":ok(UserDefaults.standard.dictionary(forKey:appSettingsKey))
         case "settingsSet":if let v=b["value"] as? [String:Any],PropertyListSerialization.propertyList(v,isValidFor:.binary){UserDefaults.standard.set(v,forKey:appSettingsKey);ok(true)}else{fail(CameraFailure(message:"設定格式錯誤"))}
         case "photosPermission":store.permission{allowed in if allowed{ok(true)}else{fail(CameraFailure(message:"請開啟照片加入權限"))}}

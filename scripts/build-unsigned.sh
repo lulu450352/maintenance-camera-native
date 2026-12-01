@@ -1,18 +1,23 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-if [ ! -f CameraPro.xcodeproj/project.pbxproj ]; then
-  if ! command -v xcodegen >/dev/null; then brew install xcodegen; fi
-  xcodegen generate --spec project.yml
-fi
+xcodebuild -version
 xcodebuild -project CameraPro.xcodeproj -scheme CameraPro -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath "$PWD/build/DerivedData" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
 APP="$PWD/build/DerivedData/Build/Products/Release-iphoneos/CameraPro.app"
 test -f "$APP/Info.plist"
-test -f "$APP/Resources/index.html"
+test -f "$APP/CameraWeb/index.html"
+test ! -d "$APP/Resources"
 mkdir -p build/ipa/Payload
 rm -rf build/ipa/Payload/CameraPro.app
 cp -R "$APP" build/ipa/Payload/CameraPro.app
-rm -f build/CameraPro-v4.1.0-unsigned.ipa
-(cd build/ipa && zip -qry ../CameraPro-v4.1.0-unsigned.ipa Payload)
-unzip -t build/CameraPro-v4.1.0-unsigned.ipa
-printf '\nIPA: %s\n' "$PWD/build/CameraPro-v4.1.0-unsigned.ipa"
+APP="$PWD/build/ipa/Payload/CameraPro.app"
+plutil -lint "$APP/Info.plist"
+test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist")" = tw.maintenance.camerapro.native
+test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$APP/Info.plist")" = 4.2.2
+xattr -cr "$APP"
+codesign --force --sign - --timestamp=none "$APP"
+codesign --verify --strict --verbose=2 "$APP"
+rm -f build/CameraPro-v4.2.2.ipa
+ditto -c -k --norsrc --keepParent "$PWD/build/ipa/Payload" "$PWD/build/CameraPro-v4.2.2.ipa"
+unzip -t build/CameraPro-v4.2.2.ipa
+printf '\nIPA: %s\n' "$PWD/build/CameraPro-v4.2.2.ipa"
