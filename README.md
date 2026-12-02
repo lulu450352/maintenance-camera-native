@@ -1,13 +1,13 @@
-# 維運相機 Pro V4.3.3 Native
+# 維運相機 Pro V4.3.4 Native
 
-原生 iPhone 相機更新包。以 V4.3.2 為基準，維持純本機照片及設定；網頁版 V3.2.0 不變動。
+原生 iPhone 相機更新包。以 V4.3.3 為基準，維持純本機照片及設定；網頁版 V3.2.0 不變動。
 
 ## 新功能
 - 設定 → 拍照回饋 → 快門震動：關閉／輕／中（預設）／大。選取時試震；正式震動在 AVFoundation 的 willCapturePhotoFor 回呼觸發，螢幕快門與音量鍵共用。依 iPhone 硬體與系統觸覺設定而定。
 - 拍攝頁上方「工作」：新增今日站點和作業類型，點選後同時套用站點及維運內容；可手動標記完成／復原，移除清單不會刪除相片。清單只在本機保存，跨日開始新清單。
 - 固定直向介面座標：實際轉動手機時不重排整頁、不重建鏡頭。浮水印與必要圖示轉向，浮水印約 360ms 緩入緩出弧形動畫；定時文字刷新不打斷轉場，快速反轉從目前畫面位置接續，快門保持在充電孔一側。相片依拍攝當下方向輸出橫式或直式。設定、工作清單及相簿維持直向介面；橫式照片可完整預覽。
 - 相簿內：左上「相機」、中央顯示日期＋站點＋作業類型、右上「所有相簿」。所有相簿列表標題「所有相簿」。移除重新整理及一鍵儲存整本相簿入口。保留選取、多選刪除及原圖。
-- 三欄縮圖由舊到新；進入相簿直接定位至最下方最新照片，回到相簿保留目前查看位置，單張全圖預覽預設隱藏操作列，輕點照片顯示／隱藏編輯與儲存；保留返回入口。橫向慣性捲動及分頁吸附；預先載入相鄰照片，限制同時載入完整影像張數。編輯後重新載入照片。
+- 三欄縮圖由舊到新；進入相簿直接定位至最下方最新照片，回到相簿保留目前查看位置，單張全圖預覽預設隱藏操作列，輕點照片顯示／隱藏編輯與儲存；保留返回入口。手勢控制的橫向跟手滑動及分頁吸附；預先載入相鄰照片，限制同時載入完整影像張數。編輯後重新載入照片。
 
 - 相簿「選取」後可從一張照片往左右拖曳，連續選取跨列的照片；先短按住再滑也可啟動，直接上下滑仍保留正常捲動。拖到可見區上下緣會自動捲動。反向拖曳可縮小本次範圍，從已勾選照片開始可批次取消勾選。原有單點、全選及確認刪除保留；選取工具列固定在上方，進入相簿仍預設定位最新照片。
 
@@ -17,10 +17,17 @@
 1. 在手機舊版設定匯出完整備份。不要刪除手機 App。
 2. GitHub Desktop 選 maintenance-camera-native / main → Fetch origin；如有 Pull origin 則先同步。
 3. Repository → Show in Explorer。將解壓後此包的全部檔案（含 .github、scripts）覆蓋到專案根目錄，保留 .git。
-4. Summary 填 CameraPro V4.3.3 Native → Commit to main → Push origin。
-5. 檢查 https://github.com/lulu450352/maintenance-camera-native/blob/main/.github/workflows/build-ios.yml 內的產出名稱為 CameraPro-V4.3.3-IPA，再前往 https://github.com/lulu450352/maintenance-camera-native/actions/workflows/build-ios.yml → Run workflow → main → Run workflow。
-6. 成功後在最新紀錄的 Artifacts 下載 CameraPro-V4.3.3-IPA，解壓取得 CameraPro-v4.3.3.ipa。
-7. 使用相同 Apple 帳號及原本 Sideloadly 設定覆蓋安裝。確認設定顯示 V4.3.3 Native。
+4. Summary 填 CameraPro V4.3.4 Native → Commit to main → Push origin。
+5. 檢查 https://github.com/lulu450352/maintenance-camera-native/blob/main/.github/workflows/build-ios.yml 內的產出名稱為 CameraPro-V4.3.4-IPA，再前往 https://github.com/lulu450352/maintenance-camera-native/actions/workflows/build-ios.yml → Run workflow → main → Run workflow。
+6. 成功後在最新紀錄的 Artifacts 下載 CameraPro-V4.3.4-IPA，解壓取得 CameraPro-v4.3.4.ipa。
+7. 使用相同 Apple 帳號及原本 Sideloadly 設定覆蓋安裝。確認設定顯示 V4.3.4 Native。
+
+## V4.3.4 修正
+- 單張照片預覽改成非 passive Touch Events，從 touchstart 阻止 WebKit 原生捲動接管，水平與垂直手勢統一處理；滑鼠/觸控筆另走 pointer 事件。
+- 下滑距離門檻改為畫面高度 11.5%，限制 58–100px；快速下甩至少 24px 且速度超過 0.4px/ms 即可退出。短拖回彈，左右拖曳跟手換頁，輕點顯示/隱藏工具列。長按不新增功能。
+- 保留原照片位置、相簿排序、滑動多選、相機核心、Bundle ID、照片儲存及本機設定。無照片上傳及 IP 紀錄。網頁版不變動。
 
 ## 驗證範圍與限制
-本版僅修改單張預覽手勢及版本號；原生相機、資料格式、滑動多選及其餘功能沿用 V4.3.2。未執行 Xcode 正式編譯、未在 iPhone WebKit 實機驗證。已查看使用者提供的 25 秒螢幕錄影，依照下滑縮小、相簿逐漸露出及返回縮圖的效果設計；長按選單不新增。Chromium 模擬手機觸控已驗證輕點、短拖回彈、長拖退出、橫向換頁及長按不觸發操作；使用模擬原生橋接，並非 iPhone 實測。動畫參數為本版選定值，無法保證與影片完全一致。保留 Bundle ID、UserDefaults 鍵值及照片資料夾，無照片上傳或 IP 功能。
+未執行 Xcode 正式編譯，亦未在真實 iPhone WKWebView 測試。桌面瀏覽器的模擬觸控不能等同實機；是否修復原使用者的問題仍需安裝驗證。
+
+- 本次 Chromium 模擬手機觸控測試已通過：輕點顯示工具列、50px 慢速短拖回彈、270px 下拖退出、橫向換頁、長按不觸發；JavaScript 語法、版本與打包腳本檢查通過。Swift 相機核心與照片儲存程式與 V4.3.3 完全相同。
