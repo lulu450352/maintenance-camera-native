@@ -49,7 +49,8 @@ final class PhotoStore: NSObject, WKURLSchemeHandler {
         try fm.contentsOfDirectory(at:root,includingPropertiesForKeys:nil,options:.skipsHiddenFiles).compactMap { u in
             let id=u.lastPathComponent
             guard var r=try? metadata(id) else { return nil }
-            let rev=Int(Date().timeIntervalSince1970*1000)
+            let modified=(try? u.appendingPathComponent("record.json").resourceValues(forKeys:[.contentModificationDateKey]).contentModificationDate) ?? Date.distantPast
+            let rev=Int64(modified.timeIntervalSince1970*1000)
             r["original"]="nativephoto://record/\(id)/original-thumb?v=\(rev)";r["marked"]="nativephoto://record/\(id)/marked-thumb?v=\(rev)"
             return r
         }

@@ -23,6 +23,14 @@ final class CameraController: UIViewController, WKScriptMessageHandlerWithReply,
     private var lastInterfaceOrientation: UIInterfaceOrientation?
     private var lastOrientationMessage = ""
     private var orientationPort = "right"
+    private var watermarkAngle = 0
+    private let lightImpact = UIImpactFeedbackGenerator(style:.light)
+    private let mediumImpact = UIImpactFeedbackGenerator(style:.medium)
+    private let heavyImpact = UIImpactFeedbackGenerator(style:.heavy)
+    override var supportedInterfaceOrientations: UIInterfaceOrientationMask { .portrait }
+    private func impact(_ level:String) -> UIImpactFeedbackGenerator? {
+        switch level { case "light":return lightImpact; case "medium":return mediumImpact; case "heavy":return heavyImpact;default:return nil }
+    }
     private var appSettingsKey = "camera-pro-native-v4-settings"
     private var observers: [NSObjectProtocol] = []
     override var prefersStatusBarHidden: Bool { true }
@@ -72,13 +80,17 @@ final class CameraController: UIViewController, WKScriptMessageHandlerWithReply,
         if engine.preview.frame != frame { engine.preview.frame = frame }; CATransaction.commit()
     }
     private func syncOrientation() {
-        let orientation=view.window?.windowScene?.interfaceOrientation ?? UIApplication.shared.statusBarOrientation
-        let av:AVCaptureVideoOrientation
-        switch orientation { case .landscapeLeft:av = .landscapeLeft;case .landscapeRight:av = .landscapeRight;case .portraitUpsideDown:av = .portraitUpsideDown;default:av = .portrait }
-        if let c=engine.preview.connection,c.isVideoOrientationSupported,c.videoOrientation != av { c.videoOrientation=av }
-        if lastInterfaceOrientation != orientation { lastInterfaceOrientation=orientation;engine.orientation(av) }
-        switch orientation { case .landscapeLeft: orientationPort="left";case .landscapeRight: orientationPort="right";default:break }
-        let message="window.nativeOrientation?.('\(orientationPort)',0)"
+        // Camera sensor and preview remain in the same portrait coordinate system.
+        // Only the overlay and individual icons follow the physical device.
+        if let c=engine.preview.connection,c.isVideoOrientationSupported,c.videoOrientation != .portrait { c.videoOrientation = .portrait }
+        if lastInterfaceOrientation != .portrait { lastInterfaceOrientation = .portrait; engine.orientation(.portrait) }
+        switch UIDevice.current.orientation {
+        case .landscapeLeft: orientationPort="right";watermarkAngle=90
+        case .landscapeRight: orientationPort="left";watermarkAngle = -90
+        case .portrait: watermarkAngle=0
+        default: break
+        }
+        let message="window.nativeOrientation?.('\(orientationPort)',\(watermarkAngle))"
         if loaded && message != lastOrientationMessage { lastOrientationMessage=message;js(message) }
     }
 
@@ -133,7 +145,16 @@ final class CameraController: UIViewController, WKScriptMessageHandlerWithReply,
         case "manualFocus":engine.manualFocus(Float(number("value",0.5))){e in if let e=e{fail(e)}else{ok(true)}}
         case "autoFocus":engine.autoFocus{e in if let e=e{fail(e)}else{ok(true)}}
         case "hardware":hardware?.isEnabled=(b["enabled"] as? Bool ?? false) && UIApplication.shared.applicationState == .active && !engine.preview.isHidden;ok(true)
-        case "capture":engine.capture(profile:b["profile"] as? String ?? "balanced",torch:b["torch"] as? String ?? "off",willCapture:{[weak self] in self?.js("window.nativeShutterFeedback?.()")}){r in switch r{case .success(let d):ok(["jpeg":d.base64EncodedString()]);case .failure(let e):fail(e)}}
+        case "haptic":impact(b["level"] as? String ?? "off")?.impactOccurred();ok(true)
+        case "capture":
+            let feedback = impact(b["haptic"] as? String ?? "medium")
+            feedback?.prepare()
+            engine.capture(profile:b["profile"] as? String ?? "balanced",torch:b["torch"] as? String ?? "off",willCapture:{[weak self] in
+                DispatchQueue.main.async { [weak self] in
+                    guard let self=self, UIApplication.shared.applicationState == .active else { return }
+                    feedback?.impactOccurred();feedback?.prepare();self.js("window.nativeShutterFeedback?.()")
+                }
+            }){r in switch r{case .success(let d):ok(["jpeg":d.base64EncodedString()]);case .failure(let e):fail(e)}}
         case "openSettings":
             if let url=URL(string:UIApplication.openSettingsURLString) { UIApplication.shared.open(url);ok(true) } else { ok(false) }
         case "settingsGet":ok(UserDefaults.standard.dictionary(forKey:appSettingsKey))
