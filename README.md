@@ -1,6 +1,6 @@
-# 維運相機 Pro V4.3.2 Native
+# 維運相機 Pro V4.3.3 Native
 
-原生 iPhone 相機更新包。以 V4.3.1 為基準，維持純本機照片及設定；網頁版 V3.2.0 不變動。
+原生 iPhone 相機更新包。以 V4.3.2 為基準，維持純本機照片及設定；網頁版 V3.2.0 不變動。
 
 ## 新功能
 - 設定 → 拍照回饋 → 快門震動：關閉／輕／中（預設）／大。選取時試震；正式震動在 AVFoundation 的 willCapturePhotoFor 回呼觸發，螢幕快門與音量鍵共用。依 iPhone 硬體與系統觸覺設定而定。
@@ -11,14 +11,16 @@
 
 - 相簿「選取」後可從一張照片往左右拖曳，連續選取跨列的照片；先短按住再滑也可啟動，直接上下滑仍保留正常捲動。拖到可見區上下緣會自動捲動。反向拖曳可縮小本次範圍，從已勾選照片開始可批次取消勾選。原有單點、全選及確認刪除保留；選取工具列固定在上方，進入相簿仍預設定位最新照片。
 
+- 單張照片預覽往下拖曳：照片跟隨手指位移及縮小，黑色背景逐漸透明；達距離或速度門檻時回到相簿中該照片縮圖位置，未達門檻則回彈。保留左右滑動切換與輕點顯示操作列，不增加長按選單。
+
 ## 更新安裝（Windows）
 1. 在手機舊版設定匯出完整備份。不要刪除手機 App。
 2. GitHub Desktop 選 maintenance-camera-native / main → Fetch origin；如有 Pull origin 則先同步。
 3. Repository → Show in Explorer。將解壓後此包的全部檔案（含 .github、scripts）覆蓋到專案根目錄，保留 .git。
-4. Summary 填 CameraPro V4.3.2 Native → Commit to main → Push origin。
-5. 檢查 https://github.com/lulu450352/maintenance-camera-native/blob/main/.github/workflows/build-ios.yml 內的產出名稱為 CameraPro-V4.3.2-IPA，再前往 https://github.com/lulu450352/maintenance-camera-native/actions/workflows/build-ios.yml → Run workflow → main → Run workflow。
-6. 成功後在最新紀錄的 Artifacts 下載 CameraPro-V4.3.2-IPA，解壓取得 CameraPro-v4.3.2.ipa。
-7. 使用相同 Apple 帳號及原本 Sideloadly 設定覆蓋安裝。確認設定顯示 V4.3.2 Native。
+4. Summary 填 CameraPro V4.3.3 Native → Commit to main → Push origin。
+5. 檢查 https://github.com/lulu450352/maintenance-camera-native/blob/main/.github/workflows/build-ios.yml 內的產出名稱為 CameraPro-V4.3.3-IPA，再前往 https://github.com/lulu450352/maintenance-camera-native/actions/workflows/build-ios.yml → Run workflow → main → Run workflow。
+6. 成功後在最新紀錄的 Artifacts 下載 CameraPro-V4.3.3-IPA，解壓取得 CameraPro-v4.3.3.ipa。
+7. 使用相同 Apple 帳號及原本 Sideloadly 設定覆蓋安裝。確認設定顯示 V4.3.3 Native。
 
 ## 驗證範圍與限制
-本版檢查 JavaScript、Swift 與 Shell 語法，並以程式測試驗證連續範圍勾選、反向縮小範圍、批次取消及保留既有選取。動畫、排序及相簿定位沿用 V4.3.1。未執行 Xcode 正式編譯，未在 iPhone 實機測試硬體震動、實際鏡頭方向、幀率及 WebKit 相簿滑動；流暢度仍須實測。保留原本 Bundle ID、UserDefaults 鍵值及照片資料夾。無照片上傳或 IP 功能。
+本版僅修改單張預覽手勢及版本號；原生相機、資料格式、滑動多選及其餘功能沿用 V4.3.2。未執行 Xcode 正式編譯、未在 iPhone WebKit 實機驗證。已查看使用者提供的 25 秒螢幕錄影，依照下滑縮小、相簿逐漸露出及返回縮圖的效果設計；長按選單不新增。Chromium 模擬手機觸控已驗證輕點、短拖回彈、長拖退出、橫向換頁及長按不觸發操作；使用模擬原生橋接，並非 iPhone 實測。動畫參數為本版選定值，無法保證與影片完全一致。保留 Bundle ID、UserDefaults 鍵值及照片資料夾，無照片上傳或 IP 功能。
