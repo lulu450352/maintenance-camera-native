@@ -1,4 +1,4 @@
-# 維運相機 Pro V4.2.2 Native — 原生軟件效能更新
+# 維運相機 Pro V4.2.5 Native — 原生軟件效能更新
 
 此包是 Xcode 原始程式與 GitHub Actions 更新包，不是可直接安裝的 IPA。基準為 V4.1.0 專案及已成功安裝的 R4 CameraWeb 封裝流程。網頁版 V3.1.9 不變動。
 
@@ -7,10 +7,10 @@
 2. 在 GitHub Desktop 選擇 maintenance-camera-native，按 Fetch origin，若顯示 Pull origin 就先拉取最新 main。
 3. Repository → Show in Explorer。解壓縮本包，把包內檔案、資料夾複製到該專案根目錄（與原 CameraPro.xcodeproj 同層），選擇取代同名檔案。保留 .git 隱藏資料夾。
 4. 舊版 CameraPro/Resources、cloudflare、firebase 資料夾若仍在專案，可刪除這三個舊資料夾；新版使用 CameraPro/CameraWeb，且不需要雲端上傳模組。只刪除本機 GitHub 專案中的舊程式檔，不能刪除手機 App 或照片。確認 .github/workflows/build-ios.yml 已被新版取代（舊 R4 工作流程不能繼續使用，因為已直接改好 CameraWeb 路徑）。
-5. GitHub Desktop 的 Changes 應顯示更新。Summary 填 CameraPro V4.2.2 Native，Commit to main，再 Push origin。
+5. GitHub Desktop 的 Changes 應顯示更新。Summary 填 CameraPro V4.2.5 Native，Commit to main，再 Push origin。
 6. https://github.com/lulu450352/maintenance-camera-native/actions → Build CameraPro IPA → Run workflow → main → Run workflow。勿重跑舊 R4。
-7. 綠勾後下載 Artifacts：CameraPro-V4.2.2-IPA。解壓取得 CameraPro-v4.2.2.ipa。
-8. 用 Sideloadly 選擇新 IPA，維持先前的 Apple ID、裝置與簽署設定，直接 Start 覆蓋安裝。不要先刪舊 App。簽署後確認 App 設定顯示 V4.2.2 Native。
+7. 綠勾後下載 Artifacts：CameraPro-V4.2.5-IPA。解壓取得 CameraPro-v4.2.5.ipa。
+8. 用 Sideloadly 選擇新 IPA，維持先前的 Apple ID、裝置與簽署設定，直接 Start 覆蓋安裝。不要先刪舊 App。簽署後確認 App 設定顯示 V4.2.5 Native。
 
 ## 更新範圍
 - 原生 AVCaptureSession 預覽與靜態 JPEG；正常啟動無自製啟動圖或確認按鈕。首次 Apple 相機、照片權限仍必要；拒絕時提供重試與 iPhone 設定。
@@ -41,3 +41,21 @@
 - 點按先觸發原生單次對焦與測光，再於適當時機恢復持續對焦；拍完回中央連續對焦。細節拍攝依對焦狀態最多等待約 650ms，並非保證焦點已鎖定。
 - 既有相簿不批次轉檔、浮水印及儲存路徑不變；相機核心仍完全本機。
 - 本次驗證僅限 Swift 語法解析、JS 語法、靜態邏輯及打包檔案檢查；尚未經 Apple SDK 編譯、簽署、手機對焦及條碼實拍測試。
+
+## V4.2.3 橫拍與字體
+- 修正 UIInterfaceOrientation 左右對應；充電孔在哪一側，快門與相簿縮圖就在哪一側，齒輪／補光在對側。直拍保持底部中央快門。方向鎖定時仍依 UIKit 介面方向。
+- 設定及浮水印快捷站點頁的「新增站點名稱」預設收合，新增後仍自動選取及收藏。
+- 字體改為欄位選單，一次調整一個欄位；常用大小、顏色、粗體、斜體、底線、描邊開關，進階收合含字型、描邊色與粗細、標籤。照片重新編輯共用控制。字型由 iOS 可用字型決定；不支援的字形使用系統後備字型。
+- 舊設定及照片 metadata 缺少新欄位時自動補預設（描邊開啟、黑色、原本 7% 粗細，系統字型），不會重寫已儲存照片；新照片和重新編輯使用相同 Canvas 繪製。保留 Bundle ID、原有設定鍵、照片目錄及 V4.2.2 對焦／雙畫質／原生按鍵。
+- 此版尚未經 Xcode SDK 編譯與 iPhone 實機驗證。
+- V4.2.3 本地驗證：Swift 語法解析、JavaScript 與 bash 語法、Chromium 模擬原生橋接：左右橫拍按鈕位置、旋轉無額外啟動鏡頭、兩處站點新增收合及新增、欄位獨立樣式、舊資料預設、描邊實際 Canvas 呼叫開關及底線繪製。不是 iPhone 或 WKWebView 實機驗證。
+
+## V4.2.4 相簿排序
+- 相簿總覽依各相簿最新照片排序；相簿內由實際拍攝／匯入時間新到舊，上方最新。
+- 單張預覽及左右滑動順序與清單一致，編輯浮水印不改原始拍攝時間。
+- 一鍵儲存仍維持舊到新的送出順序，iPhone 照片顯示依系統設定。
+- 保留原 Bundle ID、相簿路徑及所有 V4.2.3 功能，未改動網頁版。
+- 本版驗證：JavaScript 語法與排序、預覽順序模擬、版本資訊及壓縮完整性；未執行 Xcode 或 iPhone 實機測試。
+
+## V4.2.5
+僅移除設定中的雙畫質長段說明，簡化模式名稱；保留 2048/4096 長邊限制及對焦邏輯、相簿排序、字體、方向和本機資料。未經本版 Xcode 或手機實測。

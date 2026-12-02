@@ -77,7 +77,7 @@ final class CameraController: UIViewController, WKScriptMessageHandlerWithReply,
         switch orientation { case .landscapeLeft:av = .landscapeLeft;case .landscapeRight:av = .landscapeRight;case .portraitUpsideDown:av = .portraitUpsideDown;default:av = .portrait }
         if let c=engine.preview.connection,c.isVideoOrientationSupported,c.videoOrientation != av { c.videoOrientation=av }
         if lastInterfaceOrientation != orientation { lastInterfaceOrientation=orientation;engine.orientation(av) }
-        switch orientation { case .landscapeLeft: orientationPort="right";case .landscapeRight: orientationPort="left";default:break }
+        switch orientation { case .landscapeLeft: orientationPort="left";case .landscapeRight: orientationPort="right";default:break }
         let message="window.nativeOrientation?.('\(orientationPort)',0)"
         if loaded && message != lastOrientationMessage { lastOrientationMessage=message;js(message) }
     }
