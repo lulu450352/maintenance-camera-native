@@ -10,4 +10,4 @@ workflows:
         script: |
           bash scripts/build-unsigned.sh
     artifacts:
-      - build/CameraPro-v4.3.4.ipa
+      - build/CameraPro-v4.3.5.ipa
