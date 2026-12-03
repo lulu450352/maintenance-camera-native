@@ -60,12 +60,31 @@ final class PhotoStore: NSObject, WKURLSchemeHandler {
         for k in ["original","marked"] { r[k]=try Data(contentsOf:file(id,k)).base64EncodedString() }
         return r
     }
-    func remove(_ ids:[String]) throws { for id in ids { let u=try folder(id); if fm.fileExists(atPath:u.path) { try fm.removeItem(at:u) } } }
+    private var trash: URL { root.appendingPathComponent(".trash",isDirectory:true) }
+    private func trashFolder(_ id:String) throws -> URL { _ = try folder(id); return trash.appendingPathComponent(id,isDirectory:true) }
+    func remove(_ ids:[String]) throws {
+        try fm.createDirectory(at:trash,withIntermediateDirectories:true)
+        for id in ids { let u=try folder(id), t=try trashFolder(id); if fm.fileExists(atPath:u.path) {
+            guard !fm.fileExists(atPath:t.path) else { throw CameraFailure(message:"最近刪除已有相同照片") }
+            try fm.moveItem(at:u,to:t)
+        } }
+    }
+    func deleted() throws -> [[String:Any]] {
+        guard fm.fileExists(atPath:trash.path) else { return [] }
+        return try fm.contentsOfDirectory(at:trash,includingPropertiesForKeys:nil).compactMap { u in
+            guard let data=try? Data(contentsOf:u.appendingPathComponent("record.json")), let obj=try? JSONSerialization.jsonObject(with:data), var r=obj as? [String:Any] else { return nil }; r["marked"]="nativephoto://deleted/\(u.lastPathComponent)/marked-thumb"; return r
+        }
+    }
+    func restore(_ ids:[String]) throws { for id in ids { let u=try folder(id), t=try trashFolder(id); if fm.fileExists(atPath:t.path) { guard !fm.fileExists(atPath:u.path) else { throw CameraFailure(message:"相簿已有相同照片") }; try fm.moveItem(at:t,to:u) } } }
+    func purge(_ ids:[String]) throws { for id in ids { let t=try trashFolder(id); if fm.fileExists(atPath:t.path) { try fm.removeItem(at:t) } } }
+    func freeSpace() -> Int64 { (try? root.resourceValues(forKeys:[.volumeAvailableCapacityForImportantUsageKey]).volumeAvailableCapacityForImportantUsage) ?? -1 }
+
     func size() -> Int { var bytes=0; if let e=fm.enumerator(at:root,includingPropertiesForKeys:[.fileSizeKey]) { for case let u as URL in e { bytes += (try? u.resourceValues(forKeys:[.fileSizeKey]).fileSize) ?? 0 } };return bytes }
     func webView(_ webView:WKWebView,start urlSchemeTask:WKURLSchemeTask) {
         do {
-            guard let u=urlSchemeTask.request.url,u.host=="record",u.pathComponents.count==3 else { throw CameraFailure(message:"無效圖片網址") }
-            let f=try file(u.pathComponents[1],u.pathComponents[2]);let data=try Data(contentsOf:f,options:.mappedIfSafe)
+            guard let u=urlSchemeTask.request.url,["record","deleted"].contains(u.host ?? ""),u.pathComponents.count==3 else { throw CameraFailure(message:"無效圖片網址") }
+            let id=u.pathComponents[1],kind=u.pathComponents[2]; let f:URL
+            if u.host == "deleted" { guard kind == "marked-thumb" else {throw CameraFailure(message:"無效縮圖")}; f=try trashFolder(id).appendingPathComponent("marked-thumb.jpg") } else { f=try file(id,kind) }; let data=try Data(contentsOf:f,options:.mappedIfSafe)
             urlSchemeTask.didReceive(URLResponse(url:u,mimeType:"image/jpeg",expectedContentLength:data.count,textEncodingName:nil));urlSchemeTask.didReceive(data);urlSchemeTask.didFinish()
         } catch { urlSchemeTask.didFailWithError(error) }
     }

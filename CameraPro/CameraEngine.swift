@@ -6,7 +6,10 @@ struct CameraFailure: LocalizedError {
     var errorDescription: String? { message }
 }
 
-final class CameraEngine: NSObject, AVCapturePhotoCaptureDelegate {
+final class CameraEngine: NSObject, AVCapturePhotoCaptureDelegate, AVCaptureSessionControlsDelegate {
+    var hardwareZoomChanged: ((Double) -> Void)?
+    var hardwareExposureChanged: ((Double) -> Void)?
+    var hardwareControlsVisible: ((Bool) -> Void)?
     let session = AVCaptureSession()
     lazy var preview = AVCaptureVideoPreviewLayer(session: session)
     let queue = DispatchQueue(label: "camera.session", qos: .userInitiated)
@@ -27,6 +30,9 @@ final class CameraEngine: NSObject, AVCapturePhotoCaptureDelegate {
     private var fps: Double = 0
     private var tapFocusGeneration = 0
     private var tapFocusActive = false
+    private var focusLocked = false
+    private var requestedFPS: Double = 30
+    private var lowBattery = false
     private var lastTapFocusAt = Date.distantPast
 
     func start(front: Bool, macro: Bool, profile: String, zoom: Double, torch: String, completion: @escaping (Result<[String: Any], Error>) -> Void) {
@@ -35,16 +41,19 @@ final class CameraEngine: NSObject, AVCapturePhotoCaptureDelegate {
             self.queue.async {
                 do {
                     // Reuse the configured input/output on standby wake or repeated start.
-                    if self.configured, self.device != nil, self.input != nil, self.isFront == front, self.isMacro == macro, self.profile == profile {
+                    if self.configured, self.device != nil, self.input != nil, self.isFront == front, self.isMacro == macro {
+                        self.profile = profile
+                        self.applyFrameRateLocked(profile == "eco" ? 15 : 30)
                         if !self.session.isRunning { self.session.startRunning() }
                         guard self.session.isRunning else { throw CameraFailure(message: "相機未成功啟動") }
                         let z = try self.setZoomLocked(zoom)
                         try self.torchLocked(torch)
                         completion(.success(self.info(z:z))); return
                     }
-                    self.tapFocusGeneration += 1; self.tapFocusActive = false
+                    self.tapFocusGeneration += 1; self.tapFocusActive = false; self.focusLocked = false
                     self.session.beginConfiguration()
                     do {
+                        if self.session.supportsControls { for control in self.session.controls { self.session.removeControl(control) } }
                         if let old = self.input { self.session.removeInput(old) }
                         self.input = nil; self.device = nil
                         if !self.configured {
@@ -52,11 +61,11 @@ final class CameraEngine: NSObject, AVCapturePhotoCaptureDelegate {
                             self.session.addOutput(self.output); self.configured = true
                         }
                         let position: AVCaptureDevice.Position = front ? .front : .back
-                        let candidates: [AVCaptureDevice.DeviceType] = front ? [.builtInTrueDepthCamera, .builtInWideAngleCamera] : macro ? [.builtInUltraWideCamera] : [.builtInTripleCamera, .builtInDualWideCamera, .builtInDualCamera, .builtInWideAngleCamera]
-                        guard let d = candidates.compactMap({ AVCaptureDevice.default($0, for: .video, position: position) }).first else { throw CameraFailure(message: macro ? "此裝置沒有可用的超廣角鏡頭，請關閉微距模式" : "找不到相機") }
+                        let candidates: [AVCaptureDevice.DeviceType] = front ? [.builtInTrueDepthCamera, .builtInWideAngleCamera] : macro ? [.builtInUltraWideCamera] : [.builtInWideAngleCamera]
+                        guard let d = candidates.compactMap({ AVCaptureDevice.default($0, for: .video, position: position) }).first else { throw CameraFailure(message: macro ? "此裝置沒有可用的超廣角鏡頭，請選擇主鏡頭" : "找不到相機") }
                         let i = try AVCaptureDeviceInput(device: d)
                         guard self.session.canAddInput(i) else { throw CameraFailure(message: "無法使用選擇的鏡頭") }
-                        self.session.addInput(i); if self.session.canSetSessionPreset(.photo) { self.session.sessionPreset = .photo }; self.input = i; self.device = d; self.isFront = front; self.profile = profile; self.isMacro = macro
+                        self.session.addInput(i); if self.session.canSetSessionPreset(.photo) { self.session.sessionPreset = .photo }; self.input = i; self.device = d; self.fps = 0; self.isFront = front; self.profile = profile; self.isMacro = macro
                         if #available(iOS 18.0, *) { self.multiplier = max(0.01, d.displayVideoZoomFactorMultiplier) }
                         else { self.multiplier = (!front && (d.deviceType == .builtInUltraWideCamera || d.constituentDevices.contains(where: { $0.deviceType == .builtInUltraWideCamera }))) ? 0.5 : 1 }
                         if macro && !front && d.deviceType == .builtInUltraWideCamera { self.multiplier = 0.5 }
@@ -67,20 +76,18 @@ final class CameraEngine: NSObject, AVCapturePhotoCaptureDelegate {
                         if d.isWhiteBalanceModeSupported(.continuousAutoWhiteBalance) { d.whiteBalanceMode = .continuousAutoWhiteBalance }
                         d.isSubjectAreaChangeMonitoringEnabled = true
                         d.unlockForConfiguration()
+                        if #available(iOS 17.0, *) {
+                            if self.output.isZeroShutterLagSupported { self.output.isZeroShutterLagEnabled = true }
+                            if self.output.isZeroShutterLagEnabled && self.output.isResponsiveCaptureSupported { self.output.isResponsiveCaptureEnabled = true }
+                            if self.output.isResponsiveCaptureEnabled && self.output.isFastCapturePrioritizationSupported { self.output.isFastCapturePrioritizationEnabled = true }
+                        }
+                        self.configureHardwareControls(d)
                         self.session.commitConfiguration()
                     } catch { self.session.commitConfiguration(); throw error }
                     // Apply the frame rate only if the active format actually supports it.
                     if let d = self.device {
                         if let size = d.activeFormat.supportedMaxPhotoDimensions.max(by: { Int64($0.width)*Int64($0.height) < Int64($1.width)*Int64($1.height) }) { self.output.maxPhotoDimensions = size }
-                        let target: Double = profile == "eco" ? 15 : 30
-                        try d.lockForConfiguration()
-                        let ranges = d.activeFormat.videoSupportedFrameRateRanges
-                        if let range = ranges.min(by: { abs(min(max(target,$0.minFrameRate),$0.maxFrameRate)-target) < abs(min(max(target,$1.minFrameRate),$1.maxFrameRate)-target) }) {
-                            let selected = min(max(target, range.minFrameRate), range.maxFrameRate)
-                            let duration = CMTime(value: 1_000, timescale: Int32((selected * 1_000).rounded()))
-                            d.activeVideoMinFrameDuration = duration; d.activeVideoMaxFrameDuration = duration; self.fps = selected
-                        }
-                        d.unlockForConfiguration()
+                        self.applyFrameRateLocked(profile == "eco" ? 15 : 30)
                     }
                     if !self.session.isRunning { self.session.startRunning() }
                     guard self.session.isRunning else { throw CameraFailure(message: "相機未成功啟動") }
@@ -96,6 +103,38 @@ final class CameraEngine: NSObject, AVCapturePhotoCaptureDelegate {
         default: completion(.failure(CameraFailure(message: "請到 iPhone 設定開啟相機權限")))
         }
     }
+    private func configureHardwareControls(_ d: AVCaptureDevice) {
+        guard session.supportsControls else { return }
+        session.setControlsDelegate(self, queue:queue)
+        let m = multiplier
+        let zoomControl = AVCaptureSystemZoomSlider(device:d) { [weak self] factor in self?.hardwareZoomChanged?(Double(factor)*Double(m)) }
+        let biasControl = AVCaptureSystemExposureBiasSlider(device:d) { [weak self] bias in self?.hardwareExposureChanged?(Double(bias)) }
+        let controls: [AVCaptureControl] = [zoomControl, biasControl]
+        for control in controls where session.canAddControl(control) { session.addControl(control) }
+    }
+    func sessionControlsDidBecomeActive(_ session: AVCaptureSession) {}
+    func sessionControlsWillEnterFullscreenAppearance(_ session: AVCaptureSession) { hardwareControlsVisible?(true) }
+    func sessionControlsWillExitFullscreenAppearance(_ session: AVCaptureSession) { hardwareControlsVisible?(false) }
+    func sessionControlsDidBecomeInactive(_ session: AVCaptureSession) { hardwareControlsVisible?(false) }
+    private func applyFrameRateLocked(_ requested: Double) {
+        requestedFPS = requested
+        guard let d = device else { return }
+        let thermal = ProcessInfo.processInfo.thermalState
+        let limit: Double = thermal == .critical || thermal == .serious || ProcessInfo.processInfo.isLowPowerModeEnabled || lowBattery ? 15 : 60
+        let target = min(requested, limit)
+        let ranges = d.activeFormat.videoSupportedFrameRateRanges
+        // Never change the active format or physical input just to reach 60 fps.
+        guard let range = ranges.min(by: { abs(min(max(target,$0.minFrameRate),$0.maxFrameRate)-target) < abs(min(max(target,$1.minFrameRate),$1.maxFrameRate)-target) }) else { return }
+        let selected = min(max(target,range.minFrameRate),range.maxFrameRate)
+        if abs(fps-selected) < 0.01 { return }
+        do { try d.lockForConfiguration(); defer { d.unlockForConfiguration() }; let duration = target >= range.maxFrameRate ? range.minFrameDuration : target <= range.minFrameRate ? range.maxFrameDuration : CMTime(seconds:1/target,preferredTimescale:600000); d.activeVideoMinFrameDuration=duration; d.activeVideoMaxFrameDuration=duration; fps=selected } catch {}
+    }
+    func frameRate(_ value:Double, done:@escaping(Double)->Void) { queue.async { self.applyFrameRateLocked(value); done(self.fps) } }
+    func setLowBattery(_ low:Bool) { queue.async { self.lowBattery=low; if self.session.isRunning { self.applyFrameRateLocked(self.requestedFPS) } } }
+    func refreshPower() { queue.async { if self.session.isRunning { self.applyFrameRateLocked(self.requestedFPS) } } }
+    func exposure(_ bias:Float, done:@escaping(Result<Float,Error>)->Void) { queue.async {
+        do { guard let d=self.device else { throw CameraFailure(message:"相機未就緒") }; try d.lockForConfiguration(); defer { d.unlockForConfiguration() }; let v=max(d.minExposureTargetBias,min(d.maxExposureTargetBias,bias)); d.setExposureTargetBias(v,completionHandler:nil); done(.success(v)) } catch { done(.failure(error)) }
+    } }
     func stop() { queue.async { [weak self] in guard let self = self else { return }; self.restoreContinuousFocus(force: true); try? self.torchLocked("off"); if self.session.isRunning { self.session.stopRunning() } } }
     private func info(z: Double) -> [String: Any] {
         guard let d = device else { return [:] }
@@ -122,8 +161,10 @@ final class CameraEngine: NSObject, AVCapturePhotoCaptureDelegate {
         queue.async { self.videoOrientation = orientation }
     }
     private func restoreContinuousFocus(force: Bool = false) {
+        guard !focusLocked || force else { return }
         tapFocusGeneration += 1
         guard tapFocusActive || force else { return }
+        if force { focusLocked = false }
         tapFocusActive = false
         guard let d = device else { return }
         do {
@@ -135,7 +176,7 @@ final class CameraEngine: NSObject, AVCapturePhotoCaptureDelegate {
             d.isSubjectAreaChangeMonitoringEnabled = true
         } catch { /* keep camera usable if the device is unavailable */ }
     }
-    func focus(_ p: CGPoint, done: @escaping (Result<Bool,Error>) -> Void) {
+    func focus(_ p: CGPoint, lock: Bool = false, done: @escaping (Result<Bool,Error>) -> Void) {
         queue.async {
             guard let d = self.device else { done(.success(false)); return }
             do {
@@ -148,12 +189,18 @@ final class CameraEngine: NSObject, AVCapturePhotoCaptureDelegate {
                     else if d.isFocusModeSupported(.continuousAutoFocus) { d.focusMode = .continuousAutoFocus; ok = true }
                 }
                 if d.isExposurePointOfInterestSupported && d.isExposureModeSupported(.continuousAutoExposure) { d.exposurePointOfInterest = point; d.exposureMode = .continuousAutoExposure }
+                self.focusLocked = lock
                 self.tapFocusActive = ok
                 self.lastTapFocusAt = Date()
                 self.tapFocusGeneration += 1
                 let generation = self.tapFocusGeneration
                 // After the initial acquisition, track continuously at the selected point.
-                if ok {
+                if lock {
+                    self.queue.asyncAfter(deadline: .now() + 0.45) { [weak self, weak d] in
+                        guard let self = self, let d = d, self.device === d, self.tapFocusGeneration == generation else { return }
+                        do { try d.lockForConfiguration(); defer { d.unlockForConfiguration() }; if d.isFocusModeSupported(.locked) { d.focusMode = .locked }; if d.isExposureModeSupported(.locked) { d.exposureMode = .locked }; d.isSubjectAreaChangeMonitoringEnabled = false; self.focusLocked = true } catch {}
+                    }
+                } else if ok {
                     self.queue.asyncAfter(deadline: .now() + 1.2) { [weak self, weak d] in
                         guard let self = self, let d = d, self.device === d, self.tapFocusGeneration == generation, self.pending == nil, d.isFocusModeSupported(.continuousAutoFocus) else { return }
                         do { try d.lockForConfiguration(); d.focusMode = .continuousAutoFocus; d.unlockForConfiguration() } catch { }
@@ -166,7 +213,7 @@ final class CameraEngine: NSObject, AVCapturePhotoCaptureDelegate {
     func manualFocus(_ value: Float, done: @escaping (Error?) -> Void) {
         queue.async { do { guard let d = self.device, d.isLockingFocusWithCustomLensPositionSupported else { throw CameraFailure(message: "此鏡頭不支援手動焦距") }; try d.lockForConfiguration(); self.tapFocusGeneration += 1; self.tapFocusActive = false; d.setFocusModeLocked(lensPosition: max(0,min(1,value)), completionHandler: nil); d.unlockForConfiguration(); done(nil) } catch { done(error) } }
     }
-    func autoFocus(done: @escaping (Error?) -> Void) { queue.async { do { guard let d = self.device else { throw CameraFailure(message:"鏡頭尚未啟動") }; self.restoreContinuousFocus(); try d.lockForConfiguration(); if d.isFocusModeSupported(.continuousAutoFocus) { d.focusMode = .continuousAutoFocus }; d.unlockForConfiguration(); done(nil) } catch { done(error) } } }
+    func autoFocus(done: @escaping (Error?) -> Void) { queue.async { do { guard let d = self.device else { throw CameraFailure(message:"鏡頭尚未啟動") }; self.restoreContinuousFocus(force:true); try d.lockForConfiguration(); if d.isFocusModeSupported(.continuousAutoFocus) { d.focusMode = .continuousAutoFocus }; d.unlockForConfiguration(); done(nil) } catch { done(error) } } }
     func capture(profile: String, torch: String, willCapture: @escaping () -> Void, done: @escaping (Result<Data,Error>) -> Void) {
         queue.async {
             guard self.session.isRunning, self.pending == nil else { done(.failure(CameraFailure(message:"相機未就緒或正在拍照"))); return }
@@ -176,6 +223,7 @@ final class CameraEngine: NSObject, AVCapturePhotoCaptureDelegate {
                 guard self.session.isRunning else { self.finish(.failure(CameraFailure(message:"相機已停止"))); return }
                 if let c = self.output.connection(with: .video) { if c.isVideoOrientationSupported { c.videoOrientation = self.videoOrientation }; if c.isVideoMirroringSupported { c.automaticallyAdjustsVideoMirroring = false; c.isVideoMirrored = self.isFront } }
                 let s = AVCapturePhotoSettings(format: [AVVideoCodecKey: AVVideoCodecType.jpeg])
+                s.isAutoStillImageStabilizationEnabled = self.output.isStillImageStabilizationSupported
                 s.photoQualityPrioritization = profile == "eco" ? .speed : profile == "detail" ? .quality : .balanced
                 if #available(iOS 16.0, *) {
                     let maxSize = self.output.maxPhotoDimensions

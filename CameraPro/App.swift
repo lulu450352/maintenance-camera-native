@@ -38,6 +38,9 @@ final class CameraController: UIViewController, WKScriptMessageHandlerWithReply,
     override var prefersHomeIndicatorAutoHidden: Bool { true }
     override func viewDidLoad() {
         super.viewDidLoad(); view.backgroundColor = .black
+        engine.hardwareZoomChanged = { [weak self] value in self?.js("window.nativeZoomChanged?.(\(value))") }
+        engine.hardwareExposureChanged = { [weak self] value in self?.js("window.nativeExposureChanged?.(\(value))") }
+        engine.hardwareControlsVisible = { [weak self] visible in self?.js("window.nativeControlsVisible?.(\(visible ? "true" : "false"))") }
         engine.preview.videoGravity = .resizeAspectFill
         view.layer.addSublayer(engine.preview)
         engine.preview.isHidden = true
@@ -63,7 +66,13 @@ final class CameraController: UIViewController, WKScriptMessageHandlerWithReply,
             let interaction=AVCaptureEventInteraction(primary:handler,secondary:handler);interaction.isEnabled=false;view.addInteraction(interaction);hardware=interaction
         }
         UIDevice.current.beginGeneratingDeviceOrientationNotifications()
+        UIDevice.current.isBatteryMonitoringEnabled = true
+        updateBattery()
         let nc=NotificationCenter.default
+        observers.append(nc.addObserver(forName:ProcessInfo.thermalStateDidChangeNotification,object:nil,queue:.main){[weak self] _ in self?.engine.refreshPower()})
+        observers.append(nc.addObserver(forName:Notification.Name("NSProcessInfoPowerStateDidChangeNotification"),object:nil,queue:.main){[weak self] _ in self?.engine.refreshPower()})
+        observers.append(nc.addObserver(forName:UIDevice.batteryLevelDidChangeNotification,object:nil,queue:.main){[weak self] _ in self?.updateBattery()})
+        observers.append(nc.addObserver(forName:UIDevice.batteryStateDidChangeNotification,object:nil,queue:.main){[weak self] _ in self?.updateBattery()})
         observers.append(nc.addObserver(forName:UIDevice.orientationDidChangeNotification,object:nil,queue:.main){[weak self] _ in self?.syncOrientation()})
         observers.append(nc.addObserver(forName:UIApplication.didEnterBackgroundNotification,object:nil,queue:.main){[weak self] _ in self?.background()})
         observers.append(nc.addObserver(forName:UIApplication.didBecomeActiveNotification,object:nil,queue:.main){[weak self] _ in self?.foreground()})
@@ -72,7 +81,7 @@ final class CameraController: UIViewController, WKScriptMessageHandlerWithReply,
         if let file=Bundle.main.url(forResource:"index",withExtension:"html",subdirectory:"CameraWeb") { web.loadFileURL(file,allowingReadAccessTo:file.deletingLastPathComponent()) }
         else { web.loadHTMLString("<h1>App 資源缺失，請重新編譯</h1>",baseURL:nil) }
     }
-    deinit { observers.forEach { NotificationCenter.default.removeObserver($0) }; UIDevice.current.endGeneratingDeviceOrientationNotifications() }
+    deinit { observers.forEach { NotificationCenter.default.removeObserver($0) }; UIDevice.current.endGeneratingDeviceOrientationNotifications(); UIDevice.current.isBatteryMonitoringEnabled=false }
     override func viewDidLayoutSubviews() { super.viewDidLayoutSubviews(); updatePreviewFrame(); syncOrientation() }
     private func updatePreviewFrame() {
         CATransaction.begin(); CATransaction.setDisableActions(true)
@@ -94,6 +103,7 @@ final class CameraController: UIViewController, WKScriptMessageHandlerWithReply,
         if loaded && message != lastOrientationMessage { lastOrientationMessage=message;js(message) }
     }
 
+    private func updateBattery() { let d=UIDevice.current; engine.setLowBattery(d.batteryLevel >= 0 && d.batteryLevel <= 0.20 && d.batteryState != .charging && d.batteryState != .full) }
     private func background() { engine.preview.isHidden=true;hardware?.isEnabled=false;engine.stop();js("window.nativeBackground?.()") }
     private func foreground() { if loaded { js("window.nativeForeground?.()") } }
     private func js(_ code:String) { DispatchQueue.main.async { [weak self] in self?.web?.evaluateJavaScript(code,completionHandler:nil) } }
@@ -141,7 +151,9 @@ final class CameraController: UIViewController, WKScriptMessageHandlerWithReply,
         case "stop":engine.preview.isHidden=true;hardware?.isEnabled=false;engine.stop();ok(true)
         case "zoom":engine.zoom(number("value",1)){finish($0)}
         case "torch":engine.torch(b["mode"] as? String ?? "off"){e in if let e=e{fail(e)}else{ok(true)}}
-        case "focus":let p=CGPoint(x:number("x")-layoutRect.minX,y:number("y")-layoutRect.minY);let sensor=engine.preview.captureDevicePointConverted(fromLayerPoint:p);engine.focus(sensor){finish($0)}
+        case "focus":let p=CGPoint(x:number("x")-layoutRect.minX,y:number("y")-layoutRect.minY);let sensor=engine.preview.captureDevicePointConverted(fromLayerPoint:p);engine.focus(sensor,lock:b["lock"] as? Bool ?? false){finish($0)}
+        case "exposure":engine.exposure(Float(number("value"))){finish($0)}
+        case "fps":engine.frameRate(number("value",30)){ok($0)}
         case "manualFocus":engine.manualFocus(Float(number("value",0.5))){e in if let e=e{fail(e)}else{ok(true)}}
         case "autoFocus":engine.autoFocus{e in if let e=e{fail(e)}else{ok(true)}}
         case "hardware":hardware?.isEnabled=(b["enabled"] as? Bool ?? false) && UIApplication.shared.applicationState == .active && !engine.preview.isHidden;ok(true)
@@ -161,7 +173,7 @@ final class CameraController: UIViewController, WKScriptMessageHandlerWithReply,
         case "settingsSet":if let v=b["value"] as? [String:Any],PropertyListSerialization.propertyList(v,isValidFor:.binary){UserDefaults.standard.set(v,forKey:appSettingsKey);ok(true)}else{fail(CameraFailure(message:"設定格式錯誤"))}
         case "photosPermission":store.permission{allowed in if allowed{ok(true)}else{fail(CameraFailure(message:"請開啟照片加入權限"))}}
         case "savePhotos":store.saveToPhotos(b["files"] as? [[String:Any]] ?? []){finish($0)}
-        case "put","all","get","remove","storageSize","backup","exportFile":
+        case "put","all","get","remove","deleted","restoreDeleted","purgeDeleted","freeSpace","storageSize","backup","exportFile":
             store.queue.async {
                 do {
                     switch op {
@@ -170,6 +182,10 @@ final class CameraController: UIViewController, WKScriptMessageHandlerWithReply,
                     case "get":let id=b["id"] as? String ?? "";let dir=try self.store.folder(id);if FileManager.default.fileExists(atPath:dir.path){ok(try self.store.get(id))}else{ok(nil)}
                     case "remove":try self.store.remove(b["ids"] as? [String] ?? []);ok(true)
                     case "storageSize":ok(self.store.size())
+                    case "freeSpace":ok(self.store.freeSpace())
+                    case "deleted":ok(try self.store.deleted())
+                    case "restoreDeleted":try self.store.restore(b["ids"] as? [String] ?? []);ok(true)
+                    case "purgeDeleted":try self.store.purge(b["ids"] as? [String] ?? []);ok(true)
                     case "exportFile":guard let s=b["base64"] as? String,let d=Data(base64Encoded:s) else{throw CameraFailure(message:"無效匯出資料")};let u=try self.tempFile(b["name"] as? String ?? "export.json");try d.write(to:u);self.presentFile(u){ok(true)}
                     case "backup":
                         let u=try self.tempFile("camera-v4-backup-\(Int(Date().timeIntervalSince1970)).json")
