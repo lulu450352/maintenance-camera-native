@@ -33,12 +33,16 @@ final class CameraEngine: NSObject, AVCapturePhotoCaptureDelegate, AVCaptureSess
     private var requestedFPS: Double = 30
     private var lowBattery = false
     private var lastTapFocusAt = Date.distantPast
+    private var zoomTarget: CGFloat?
+    private var zoomTimer: DispatchSourceTimer?
+    private var zoomTickAt: UInt64 = 0
 
     func start(front: Bool, macro: Bool, profile: String, zoom: Double, torch: String, previewFPS: Double, completion: @escaping (Result<[String: Any], Error>) -> Void) {
         let run = { [weak self] in
             guard let self = self else { return }
             self.queue.async {
                 do {
+                    self.stopZoomTracking()
                     // Reuse the configured input/output on standby wake or repeated start.
                     if self.configured, self.device != nil, self.input != nil, self.isFront == front, self.isMacro == macro {
                         self.profile = profile
@@ -111,7 +115,7 @@ final class CameraEngine: NSObject, AVCapturePhotoCaptureDelegate, AVCaptureSess
         let controls: [AVCaptureControl] = [zoomControl]
         for control in controls where session.canAddControl(control) { session.addControl(control) }
     }
-    func sessionControlsDidBecomeActive(_ session: AVCaptureSession) {}
+    func sessionControlsDidBecomeActive(_ session: AVCaptureSession) { stopZoomTracking() }
     func sessionControlsWillEnterFullscreenAppearance(_ session: AVCaptureSession) { hardwareControlsVisible?(true) }
     func sessionControlsWillExitFullscreenAppearance(_ session: AVCaptureSession) { hardwareControlsVisible?(false) }
     func sessionControlsDidBecomeInactive(_ session: AVCaptureSession) { hardwareControlsVisible?(false) }
@@ -131,27 +135,56 @@ final class CameraEngine: NSObject, AVCapturePhotoCaptureDelegate, AVCaptureSess
     func frameRate(_ value:Double, done:@escaping(Double)->Void) { queue.async { self.applyFrameRateLocked(value); done(self.fps) } }
     func setLowBattery(_ low:Bool) { queue.async { self.lowBattery=low; if self.session.isRunning { self.applyFrameRateLocked(self.requestedFPS) } } }
     func refreshPower() { queue.async { if self.session.isRunning { self.applyFrameRateLocked(self.requestedFPS) } } }
-    func stop() { queue.async { [weak self] in guard let self = self else { return }; self.restoreContinuousFocus(force: true); try? self.torchLocked("off"); if self.session.isRunning { self.session.stopRunning() } } }
+    func stop() { queue.async { [weak self] in guard let self = self else { return }; self.stopZoomTracking(); self.restoreContinuousFocus(force: true); try? self.torchLocked("off"); if self.session.isRunning { self.session.stopRunning() } } }
     private func info(z: Double) -> [String: Any] {
         guard let d = device else { return [:] }
         return ["device":d.localizedName, "min":Double(d.minAvailableVideoZoomFactor*multiplier), "max":min(20,Double(d.maxAvailableVideoZoomFactor*multiplier)), "zoom":z, "fps":Int(fps.rounded()), "focus":d.isFocusPointOfInterestSupported, "manual":d.isLockingFocusWithCustomLensPositionSupported, "torch":d.hasTorch]
     }
+    // One native target and one session-queue clock. Never retarget a hardware ramp
+    // for each WebKit touch sample; that continually changes the ramp velocity.
+    private func stopZoomTracking() {
+        zoomTimer?.cancel(); zoomTimer = nil; zoomTarget = nil; zoomTickAt = 0
+    }
+    private func zoomTick() {
+        guard let d = device, let target = zoomTarget, session.isRunning else { stopZoomTracking(); return }
+        let now = DispatchTime.now().uptimeNanoseconds
+        let dt = zoomTickAt == 0 ? 1.0/60.0 : min(0.05, Double(now - zoomTickAt)/1_000_000_000)
+        zoomTickAt = now
+        let current = Double(d.videoZoomFactor)
+        let error = log(Double(target) / max(1, current))
+        let reached = abs(error) < 0.001
+        // Exponential interpolation in log zoom space, monotonic with no overshoot.
+        let step = error * (1 - exp(-dt / 0.045))
+        let next = reached ? target : CGFloat(current * exp(step))
+        do {
+            try d.lockForConfiguration()
+            if abs(d.videoZoomFactor - next) > 0.00005 { d.videoZoomFactor = next }
+            d.unlockForConfiguration()
+            if reached { stopZoomTracking() }
+        } catch { stopZoomTracking() }
+    }
     private func setZoomLocked(_ value: Double, animated: Bool = false) throws -> Double {
         guard let d = device else { throw CameraFailure(message: "鏡頭尚未啟動") }
-        try d.lockForConfiguration(); defer { d.unlockForConfiguration() }
         guard value.isFinite else { return Double(d.videoZoomFactor*multiplier) }
         let lower = max(1, d.minAvailableVideoZoomFactor)
         let upper = max(lower, min(d.maxAvailableVideoZoomFactor, d.activeFormat.videoMaxZoomFactor, 20/multiplier))
         let target = min(upper, max(lower, CGFloat(value)/multiplier))
         if !animated {
+            stopZoomTracking()
+            try d.lockForConfiguration(); defer { d.unlockForConfiguration() }
             if d.isRampingVideoZoom { d.cancelVideoZoomRamp() }
-            if abs(d.videoZoomFactor-target) > 0.0005 { d.videoZoomFactor = target }
+            if abs(d.videoZoomFactor-target) > 0.00005 { d.videoZoomFactor = target }
         } else {
-            // Retarget the native ramp from the current hardware position, not an old JS sample.
-            let distance = abs(log2(Double(target / max(1, d.videoZoomFactor))))
-            if distance > 0.0005 || d.isRampingVideoZoom {
-                if distance <= 0.0005 { d.cancelVideoZoomRamp() }
-                else { d.ramp(toVideoZoomFactor: target, withRate: Float(max(0.7, min(24, distance / 0.055)))) }
+            zoomTarget = target
+            if zoomTimer == nil {
+                try d.lockForConfiguration()
+                if d.isRampingVideoZoom { d.cancelVideoZoomRamp() }
+                d.unlockForConfiguration()
+                zoomTickAt = 0
+                let timer = DispatchSource.makeTimerSource(queue: queue)
+                timer.schedule(deadline: .now(), repeating: .milliseconds(16), leeway: .milliseconds(2))
+                timer.setEventHandler { [weak self] in self?.zoomTick() }
+                zoomTimer = timer; timer.resume()
             }
         }
         return Double(target*multiplier)
@@ -225,6 +258,7 @@ final class CameraEngine: NSObject, AVCapturePhotoCaptureDelegate, AVCaptureSess
     func capture(profile: String, torch: String, willCapture: @escaping () -> Void, done: @escaping (Result<Data,Error>) -> Void) {
         queue.async {
             guard self.session.isRunning, self.pending == nil else { done(.failure(CameraFailure(message:"相機未就緒或正在拍照"))); return }
+            if let target = self.zoomTarget { do { _ = try self.setZoomLocked(Double(target*self.multiplier)) } catch { self.stopZoomTracking(); done(.failure(error)); return } }
             self.pending = done; self.pendingPhoto = nil; self.pendingID = nil; self.captureFeedback = willCapture
             let take = { [weak self] in
                 guard let self = self, self.pending != nil else { return }

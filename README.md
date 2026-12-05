@@ -1,24 +1,26 @@
-# 維運相機 Pro V4.4.2 Native — 操作簡化版
+# 維運相機 Pro V4.4.3 Native — 變焦穩定與收藏搜尋
 
-基於 V4.4.1 完整原生專案，保留 Bundle ID `tw.maintenance.camerapro.native`、既有本機資料格式與相簿、設定鍵、固定實體鏡頭、智慧雙畫質、平滑變焦及固定預覽目標幀率。網頁版不更新。這是原始程式包，非已編譯 IPA。
+基於 V4.4.2 完整原生專案。Bundle ID `tw.maintenance.camerapro.native`、相簿及本機照片資料格式、原有畫質與鏡頭設定均保留。網頁版不更新。這是原始碼更新包，不是已編譯 IPA。
 
-## 本次變更
-- 移除手動曝光滑桿與實體相機控制鍵的曝光調節項目；保留自動曝光、點按對焦及原有長按 AE/AF 鎖定。
-- 拍攝頁移除作業站點及閃光燈快捷按鈕；保留設定、快門、相簿、倍率與原有浮水印點按修改。作業站點與補光模式由設定進入。
-- 設定與浮水印站點選擇頁均優先顯示搜尋欄。空白搜尋不渲染全部站點，點「全部站點」可瀏覽完整列表。新增站點移至底部小型收合按鈕，需展開並明確輸入名稱，避免將搜尋字串誤當新站點。保留收藏與最近使用功能。
-- 作業站點取消批次貼上及重複新增按鈕；保留清單、單站新增、下一站、完成與移除。點站名套用站名及維運內容後直接返回拍攝，不清空既有清單。
-- 單張照片在原始顯示倍率可上滑或下滑退出，照片跟隨手指移動縮小，背景相簿逐漸顯現；短滑回彈、退出後回原縮圖。放大時單指拖曳仍為查看局部，縮回原尺寸才能滑動退出；保留左右換頁、雙指縮放及雙擊放大。
-- 不修改 V4.4.1 變焦核心、畫質或儲存結構；無後台上傳。
+## 修改
+- 原生變焦改為單一目標與原生 session queue 定時器，約每 16ms 以對數倍率平滑靠近目標，避免每次觸控樣本反覆重新設定硬體 ramp。沒有變焦時停止定時器；停相機、重新啟動或實體控制介面啟動時取消；拍照前若尚未到達目標，完成最新已送出的目標後拍攝。目標限制於當前實體鏡頭可用倍率，沒有自動換鏡。
+- 保留 V4.4.1 的觸控指令合併與固定預覽目標幀率策略。舊回應不可覆寫更新的倍率目標；失去 pointer capture 時清理手勢狀態。
+- 省電待機不再使用中途變暗遮罩。雙指、單指持續操作、倍率轉盤或變焦請求仍進行時不啟動待機；放開後按原先設定的閒置時間停鏡頭。
+- 設定站點名稱及浮水印快速站點面板均先顯示收藏，搜尋放在收藏下方；收藏過多時可在區塊中捲動。移除最近使用的 UI、資料追蹤及作業站點的最近使用建議，舊設定載入時忽略該欄位。
+- 搜尋結果點 ☆ 加入收藏，立即清空搜尋、收合結果並將焦點留在搜尋欄，可連續輸入下一站；星號收藏不更改目前拍攝站名。收藏站點可直接切換或取消收藏。新增站名仍為底部收合功能。
+- 不修改相簿手勢、浮水印動畫、2048/4096 雙畫質、曝光簡化、作業站點功能或本機照片資料結構。沒有後台上傳。
 
 ## Windows 更新
-1. 先備份 App 照片及設定（最近刪除的照片若要備份請先復原），勿刪除原 App。
-2. GitHub Desktop 選 maintenance-camera-native / main → Fetch origin（有 Pull origin 就先點）→ Show in Explorer。
-3. 解壓 ZIP，將內容（含 .github、CameraPro、CameraPro.xcodeproj、scripts 等）覆蓋專案根目錄；保留 .git。舊 CameraPro/Resources 如仍存在且為舊網頁資源目錄，確認新版 CameraWeb 存在後移除舊目錄。
-4. Summary: CameraPro V4.4.2 Native → Commit to main → Push origin。
-5. https://github.com/lulu450352/maintenance-camera-native/blob/main/.github/workflows/build-ios.yml 確認新版本。
-6. https://github.com/lulu450352/maintenance-camera-native/actions/workflows/build-ios.yml → Run workflow → main（不要重跑舊版紀錄）。
-7. 成功後下載 CameraPro-V4.4.2-IPA artifact，解壓 CameraPro-v4.4.2.ipa，使用相同 Apple 帳號與 Sideloadly 設定覆蓋安裝。
+1. 先備份照片及設定，勿刪除舊 App。使用相同 Apple 帳號與 Sideloadly 設定覆蓋安裝。
+2. GitHub Desktop 選 maintenance-camera-native / main → Fetch origin（有 Pull origin 先點）→ Show in Explorer。
+3. 解壓 ZIP，將內容（含 .github、CameraPro、CameraPro.xcodeproj、scripts 等）覆蓋專案根目錄，保留 .git。
+4. Summary: CameraPro V4.4.3 Native → Commit to main → Push origin。
+5. https://github.com/lulu450352/maintenance-camera-native/blob/main/.github/workflows/build-ios.yml 確認版本。
+6. https://github.com/lulu450352/maintenance-camera-native/actions/workflows/build-ios.yml → Run workflow → main，不要重跑舊版紀錄。
+7. 編譯成功後下載 CameraPro-V4.4.3-IPA artifact，解壓 CameraPro-v4.4.3.ipa，Sideloadly 覆蓋安裝。
 
 ## 驗證與限制
-- Chromium 模擬原生橋接及手機觸控測試：主頁快捷鍵移除、站名搜尋／瀏覽全部／新增收合、作業站點選定回拍攝、浮水印站點搜尋、上下滑退出、短滑回彈、左右換頁、雙指縮放及放大後拖曳，均通過，無 JavaScript 頁面例外。模擬照片使用測試資料，非 iPhone 原生影像解碼。
-- Node JavaScript 語法與 Swift frontend 語法解析通過。未使用 iOS SDK 正式編譯，尚未在 iPhone 驗證動畫手感及硬體曝光／變焦行為。未部署到 GitHub。
+- 以 Chromium 模擬 native bridge，使用觸控點擊收藏星號，驗證設定與浮水印站點面板的收藏順序、連續搜尋加入、清空、焦點保留、隱藏結果，以及最近使用移除。模擬強制逾時驗證操作中不待機、閒置後可待機。
+- 實際發送 Chromium CDP 多指觸控事件驗證放大後反向縮小、倍率合併及觸控狀態清理，無 JavaScript 頁面錯誤。
+- 對數插值數學測試驗證不超越目標、可反向追蹤並收斂。Node JavaScript 語法、Swift frontend 語法解析、ZIP 完整性通過。
+- 由錄影可觀察取景跳動與省電遮罩；原生 ramp 反覆重設是程式層面的可能因素，不能單憑錄影確定全部原因。尚未使用 iOS SDK 正式編譯或 iPhone 實測，原生變焦及鍵盤保持手感仍需實機驗證。未部署到 GitHub。
