@@ -8,7 +8,6 @@ struct CameraFailure: LocalizedError {
 
 final class CameraEngine: NSObject, AVCapturePhotoCaptureDelegate, AVCaptureSessionControlsDelegate {
     var hardwareZoomChanged: ((Double) -> Void)?
-    var hardwareExposureChanged: ((Double) -> Void)?
     var hardwareControlsVisible: ((Bool) -> Void)?
     let session = AVCaptureSession()
     lazy var preview = AVCaptureVideoPreviewLayer(session: session)
@@ -35,7 +34,7 @@ final class CameraEngine: NSObject, AVCapturePhotoCaptureDelegate, AVCaptureSess
     private var lowBattery = false
     private var lastTapFocusAt = Date.distantPast
 
-    func start(front: Bool, macro: Bool, profile: String, zoom: Double, torch: String, completion: @escaping (Result<[String: Any], Error>) -> Void) {
+    func start(front: Bool, macro: Bool, profile: String, zoom: Double, torch: String, previewFPS: Double, completion: @escaping (Result<[String: Any], Error>) -> Void) {
         let run = { [weak self] in
             guard let self = self else { return }
             self.queue.async {
@@ -43,7 +42,7 @@ final class CameraEngine: NSObject, AVCapturePhotoCaptureDelegate, AVCaptureSess
                     // Reuse the configured input/output on standby wake or repeated start.
                     if self.configured, self.device != nil, self.input != nil, self.isFront == front, self.isMacro == macro {
                         self.profile = profile
-                        self.applyFrameRateLocked(profile == "eco" ? 15 : 30)
+                        self.applyFrameRateLocked(profile == "eco" ? 15 : previewFPS)
                         if !self.session.isRunning { self.session.startRunning() }
                         guard self.session.isRunning else { throw CameraFailure(message: "相機未成功啟動") }
                         let z = try self.setZoomLocked(zoom)
@@ -73,6 +72,7 @@ final class CameraEngine: NSObject, AVCapturePhotoCaptureDelegate, AVCaptureSess
                         try d.lockForConfiguration()
                         if d.isFocusModeSupported(.continuousAutoFocus) { d.focusMode = .continuousAutoFocus }
                         if d.isExposureModeSupported(.continuousAutoExposure) { d.exposureMode = .continuousAutoExposure }
+                        if d.minExposureTargetBias <= 0 && d.maxExposureTargetBias >= 0 { d.setExposureTargetBias(0, completionHandler:nil) }
                         if d.isWhiteBalanceModeSupported(.continuousAutoWhiteBalance) { d.whiteBalanceMode = .continuousAutoWhiteBalance }
                         d.isSubjectAreaChangeMonitoringEnabled = true
                         d.unlockForConfiguration()
@@ -87,7 +87,7 @@ final class CameraEngine: NSObject, AVCapturePhotoCaptureDelegate, AVCaptureSess
                     // Apply the frame rate only if the active format actually supports it.
                     if let d = self.device {
                         if let size = d.activeFormat.supportedMaxPhotoDimensions.max(by: { Int64($0.width)*Int64($0.height) < Int64($1.width)*Int64($1.height) }) { self.output.maxPhotoDimensions = size }
-                        self.applyFrameRateLocked(profile == "eco" ? 15 : 30)
+                        self.applyFrameRateLocked(profile == "eco" ? 15 : previewFPS)
                     }
                     if !self.session.isRunning { self.session.startRunning() }
                     guard self.session.isRunning else { throw CameraFailure(message: "相機未成功啟動") }
@@ -108,8 +108,7 @@ final class CameraEngine: NSObject, AVCapturePhotoCaptureDelegate, AVCaptureSess
         session.setControlsDelegate(self, queue:queue)
         let m = multiplier
         let zoomControl = AVCaptureSystemZoomSlider(device:d) { [weak self] factor in self?.hardwareZoomChanged?(Double(factor)*Double(m)) }
-        let biasControl = AVCaptureSystemExposureBiasSlider(device:d) { [weak self] bias in self?.hardwareExposureChanged?(Double(bias)) }
-        let controls: [AVCaptureControl] = [zoomControl, biasControl]
+        let controls: [AVCaptureControl] = [zoomControl]
         for control in controls where session.canAddControl(control) { session.addControl(control) }
     }
     func sessionControlsDidBecomeActive(_ session: AVCaptureSession) {}
@@ -132,23 +131,32 @@ final class CameraEngine: NSObject, AVCapturePhotoCaptureDelegate, AVCaptureSess
     func frameRate(_ value:Double, done:@escaping(Double)->Void) { queue.async { self.applyFrameRateLocked(value); done(self.fps) } }
     func setLowBattery(_ low:Bool) { queue.async { self.lowBattery=low; if self.session.isRunning { self.applyFrameRateLocked(self.requestedFPS) } } }
     func refreshPower() { queue.async { if self.session.isRunning { self.applyFrameRateLocked(self.requestedFPS) } } }
-    func exposure(_ bias:Float, done:@escaping(Result<Float,Error>)->Void) { queue.async {
-        do { guard let d=self.device else { throw CameraFailure(message:"相機未就緒") }; try d.lockForConfiguration(); defer { d.unlockForConfiguration() }; let v=max(d.minExposureTargetBias,min(d.maxExposureTargetBias,bias)); d.setExposureTargetBias(v,completionHandler:nil); done(.success(v)) } catch { done(.failure(error)) }
-    } }
     func stop() { queue.async { [weak self] in guard let self = self else { return }; self.restoreContinuousFocus(force: true); try? self.torchLocked("off"); if self.session.isRunning { self.session.stopRunning() } } }
     private func info(z: Double) -> [String: Any] {
         guard let d = device else { return [:] }
         return ["device":d.localizedName, "min":Double(d.minAvailableVideoZoomFactor*multiplier), "max":min(20,Double(d.maxAvailableVideoZoomFactor*multiplier)), "zoom":z, "fps":Int(fps.rounded()), "focus":d.isFocusPointOfInterestSupported, "manual":d.isLockingFocusWithCustomLensPositionSupported, "torch":d.hasTorch]
     }
-    private func setZoomLocked(_ value: Double) throws -> Double {
+    private func setZoomLocked(_ value: Double, animated: Bool = false) throws -> Double {
         guard let d = device else { throw CameraFailure(message: "鏡頭尚未啟動") }
         try d.lockForConfiguration(); defer { d.unlockForConfiguration() }
-        let upper = max(d.minAvailableVideoZoomFactor,min(d.maxAvailableVideoZoomFactor,20/multiplier))
-        let target = min(upper, max(d.minAvailableVideoZoomFactor, CGFloat(value)/multiplier))
-        if abs(d.videoZoomFactor-target) > 0.0005 { d.videoZoomFactor = target }
-        return Double(d.videoZoomFactor*multiplier)
+        guard value.isFinite else { return Double(d.videoZoomFactor*multiplier) }
+        let lower = max(1, d.minAvailableVideoZoomFactor)
+        let upper = max(lower, min(d.maxAvailableVideoZoomFactor, d.activeFormat.videoMaxZoomFactor, 20/multiplier))
+        let target = min(upper, max(lower, CGFloat(value)/multiplier))
+        if !animated {
+            if d.isRampingVideoZoom { d.cancelVideoZoomRamp() }
+            if abs(d.videoZoomFactor-target) > 0.0005 { d.videoZoomFactor = target }
+        } else {
+            // Retarget the native ramp from the current hardware position, not an old JS sample.
+            let distance = abs(log2(Double(target / max(1, d.videoZoomFactor))))
+            if distance > 0.0005 || d.isRampingVideoZoom {
+                if distance <= 0.0005 { d.cancelVideoZoomRamp() }
+                else { d.ramp(toVideoZoomFactor: target, withRate: Float(max(0.7, min(24, distance / 0.055)))) }
+            }
+        }
+        return Double(target*multiplier)
     }
-    func zoom(_ value: Double, done: @escaping (Result<Double,Error>) -> Void) { queue.async { do { done(.success(try self.setZoomLocked(value))) } catch { done(.failure(error)) } } }
+    func zoom(_ value: Double, done: @escaping (Result<Double,Error>) -> Void) { queue.async { do { done(.success(try self.setZoomLocked(value, animated: true))) } catch { done(.failure(error)) } } }
     private func torchLocked(_ mode: String) throws {
         torchMode = mode
         guard let d = device, d.hasTorch else { return }

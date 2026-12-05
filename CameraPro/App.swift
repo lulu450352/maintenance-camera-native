@@ -39,7 +39,6 @@ final class CameraController: UIViewController, WKScriptMessageHandlerWithReply,
     override func viewDidLoad() {
         super.viewDidLoad(); view.backgroundColor = .black
         engine.hardwareZoomChanged = { [weak self] value in self?.js("window.nativeZoomChanged?.(\(value))") }
-        engine.hardwareExposureChanged = { [weak self] value in self?.js("window.nativeExposureChanged?.(\(value))") }
         engine.hardwareControlsVisible = { [weak self] visible in self?.js("window.nativeControlsVisible?.(\(visible ? "true" : "false"))") }
         engine.preview.videoGravity = .resizeAspectFill
         view.layer.addSublayer(engine.preview)
@@ -145,14 +144,13 @@ final class CameraController: UIViewController, WKScriptMessageHandlerWithReply,
         case "rect": layoutRect=CGRect(x:number("x"),y:number("y"),width:max(0,number("w")),height:max(0,number("h")));updatePreviewFrame();ok(true)
         case "start":
             guard UIApplication.shared.applicationState != .background else {fail(CameraFailure(message:"App 不在前景"));return}
-            engine.start(front:b["front"] as? Bool ?? false,macro:b["macro"] as? Bool ?? false,profile:b["profile"] as? String ?? "balanced",zoom:number("zoom",1),torch:b["torch"] as? String ?? "off") { result in
+            engine.start(front:b["front"] as? Bool ?? false,macro:b["macro"] as? Bool ?? false,profile:b["profile"] as? String ?? "balanced",zoom:number("zoom",1),torch:b["torch"] as? String ?? "off",previewFPS:number("fps",30)) { result in
                 DispatchQueue.main.async { if case .success = result { self.engine.preview.isHidden=false;self.syncOrientation() };finish(result) }
             }
         case "stop":engine.preview.isHidden=true;hardware?.isEnabled=false;engine.stop();ok(true)
         case "zoom":engine.zoom(number("value",1)){finish($0)}
         case "torch":engine.torch(b["mode"] as? String ?? "off"){e in if let e=e{fail(e)}else{ok(true)}}
         case "focus":let p=CGPoint(x:number("x")-layoutRect.minX,y:number("y")-layoutRect.minY);let sensor=engine.preview.captureDevicePointConverted(fromLayerPoint:p);engine.focus(sensor,lock:b["lock"] as? Bool ?? false){finish($0)}
-        case "exposure":engine.exposure(Float(number("value"))){finish($0)}
         case "fps":engine.frameRate(number("value",30)){ok($0)}
         case "manualFocus":engine.manualFocus(Float(number("value",0.5))){e in if let e=e{fail(e)}else{ok(true)}}
         case "autoFocus":engine.autoFocus{e in if let e=e{fail(e)}else{ok(true)}}
