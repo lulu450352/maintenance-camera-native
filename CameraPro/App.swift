@@ -50,6 +50,7 @@ final class CameraController: UIViewController, WKScriptMessageHandlerWithReply,
         web = WKWebView(frame:.zero,configuration:config)
         web.isOpaque = false;web.backgroundColor = .clear;web.underPageBackgroundColor = .clear;web.scrollView.backgroundColor = .clear
         web.scrollView.contentInsetAdjustmentBehavior = .never;web.scrollView.bounces = false;web.scrollView.isScrollEnabled = false
+        web.allowsLinkPreview = false
         web.uiDelegate = self;web.navigationDelegate = self
         web.translatesAutoresizingMaskIntoConstraints = false;view.addSubview(web)
         NSLayoutConstraint.activate([web.leadingAnchor.constraint(equalTo:view.safeAreaLayoutGuide.leadingAnchor),web.trailingAnchor.constraint(equalTo:view.safeAreaLayoutGuide.trailingAnchor),web.topAnchor.constraint(equalTo:view.safeAreaLayoutGuide.topAnchor),web.bottomAnchor.constraint(equalTo:view.safeAreaLayoutGuide.bottomAnchor)])
@@ -106,6 +107,10 @@ final class CameraController: UIViewController, WKScriptMessageHandlerWithReply,
     private func background() { engine.preview.isHidden=true;hardware?.isEnabled=false;engine.stop();js("window.nativeBackground?.()") }
     private func foreground() { if loaded { js("window.nativeForeground?.()") } }
     private func js(_ code:String) { DispatchQueue.main.async { [weak self] in self?.web?.evaluateJavaScript(code,completionHandler:nil) } }
+    // Suppress link/image previews while preserving text input and custom gestures.
+    func webView(_ webView: WKWebView, contextMenuConfigurationForElement elementInfo: WKContextMenuElementInfo, completionHandler: @escaping (UIContextMenuConfiguration?) -> Void) {
+        completionHandler(nil)
+    }
     func webView(_ webView:WKWebView,didFinish navigation:WKNavigation!) { loaded=true;syncOrientation() }
     func webView(_ webView:WKWebView,decidePolicyFor navigationAction:WKNavigationAction,decisionHandler:@escaping(WKNavigationActionPolicy)->Void) {
         guard let u=navigationAction.request.url else {decisionHandler(.cancel);return}

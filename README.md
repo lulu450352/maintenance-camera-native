@@ -1,3 +1,16 @@
+# 維運相機 Pro V4.4.7 Native — 禁止非輸入區域選字與長按選單
+
+以 V4.4.6 為基礎，不修改網頁版。Bundle ID、相簿資料格式、設定鍵、原生鏡頭與拍攝方式維持不變。
+
+- 全 App 非文字輸入區域禁止反白選取、長按文字選單及圖片拖曳；原生 WKWebView 關閉連結預覽及元素 context menu。
+- 保留文字／搜尋輸入、正常鍵盤編輯與貼上，以及既有點擊、滑動、雙指縮放、長按對焦及倍率轉盤。
+- 保留單張／多選／整本儲存、逐張預覽批量修改、固定倍率按鈕僅文字旋轉、相簿不透底工具列、時間重置為手機本地當下時間。
+- JavaScript 語法與必要 DOM ID 檢查通過；仍需 GitHub Actions iOS SDK 編譯及 iPhone 真機驗證，尤其系統長按選單及輸入框編輯行為。
+
+## 更新
+原 App 匯出設定及完整照片備份，不要刪除舊 App。GitHub Actions → Build CameraPro IPA → Run workflow → main；成功後下載 CameraPro-V4.4.7-IPA，解壓 CameraPro-v4.4.7.ipa，使用相同 Apple 帳號及原 Sideloadly 設定覆蓋安裝。
+
+## 上一版
 # 維運相機 Pro V4.4.6 Native — 相簿工具列與時間重置
 
 - 相簿正常模式：儲存整本相簿與選取按鈕並排，工具列獨立於照片捲動區，避免露出照片縫隙。
