@@ -1,3 +1,13 @@
+# 維運相機 Pro V4.4.5 Native — 固定倍率按鈕位置
+
+- 直拍、左橫拍、右橫拍皆固定倍率按鈕於原直拍位置；僅按鈕內的倍率文字跟隨原生方向角度旋轉。
+- 保留即時倍率更新、點擊恢復 1x、長按精細倍率轉盤，以及 V4.4.4 相簿儲存與批量修改功能。
+- 保留 Bundle ID 與相簿資料格式。網頁版不變。
+- 未完成 iOS SDK 編譯及實機測試。
+
+更新：GitHub Actions → Build CameraPro IPA → Run workflow → main；下載 CameraPro-V4.4.5-IPA 並解壓 CameraPro-v4.4.5.ipa，使用同一 Apple 帳號和原 Sideloadly 設定覆蓋安裝。先備份，不刪除舊 App。
+
+## 上一版
 # 維運相機 Pro V4.4.4 Native — 橫拍倍率與相簿儲存修正
 
 以 V4.4.3 為基礎，保留 Bundle ID `tw.maintenance.camerapro.native`、本機相簿資料格式、原生鏡頭與畫質設定。只更新原生 IPA 專案，不修改 PWA。
