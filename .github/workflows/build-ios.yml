@@ -31,7 +31,7 @@ jobs:
       - name: Upload IPA
         uses: actions/upload-artifact@v4
         with:
-          name: CameraPro-V4.4.12-IPA
-          path: build/CameraPro-v4.4.12.ipa
+          name: CameraPro-V4.4.13-IPA
+          path: build/CameraPro-v4.4.13.ipa
           if-no-files-found: error
           retention-days: 7
