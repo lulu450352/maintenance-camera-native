@@ -1,13 +1,29 @@
 name: Build CameraPro IPA
 on:
   workflow_dispatch:
+    inputs:
+      runner:
+        description: 'macOS 編譯主機（預設 Apple Silicon）'
+        required: true
+        type: choice
+        default: macos-15
+        options:
+          - macos-15
+          - macos-15-intel
+          - macos-26
 permissions:
   contents: read
 jobs:
   build-ios:
-    runs-on: macos-15-intel
+    runs-on: ${{ inputs.runner }}
     timeout-minutes: 30
     steps:
+      - name: Check runner and iOS SDK
+        run: |
+          uname -m
+          sw_vers
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
       - name: Checkout source
         uses: actions/checkout@v4
       - name: Build, sign ad hoc and verify IPA
