@@ -2,6 +2,7 @@ import UIKit
 import WebKit
 import AVKit
 import AVFoundation
+import Vision
 
 @main
 final class AppDelegate: UIResponder, UIApplicationDelegate {
@@ -176,6 +177,30 @@ final class CameraController: UIViewController, WKScriptMessageHandlerWithReply,
         case "settingsSet":if let v=b["value"] as? [String:Any],PropertyListSerialization.propertyList(v,isValidFor:.binary){UserDefaults.standard.set(v,forKey:appSettingsKey);ok(true)}else{fail(CameraFailure(message:"設定格式錯誤"))}
         case "photosPermission":store.permission{allowed in if allowed{ok(true)}else{fail(CameraFailure(message:"請開啟照片加入權限"))}}
         case "savePhotos":store.saveToPhotos(b["files"] as? [[String:Any]] ?? []){finish($0)}
+        case "simulationOCR":
+            guard let id=b["id"] as? String else {fail(CameraFailure(message:"找不到來源照片"));return}
+            store.queue.async {
+                do {
+                    let data=try Data(contentsOf:self.store.file(id,"original"))
+                    let request=VNRecognizeTextRequest()
+                    request.recognitionLevel = .accurate
+                    request.usesLanguageCorrection = false
+                    request.recognitionLanguages = ["en-US"]
+                    try VNImageRequestHandler(data:data,options:[:]).perform([request])
+                    var words:[[String:Any]]=[]
+                    for observation in request.results ?? [] {
+                        guard let candidate=observation.topCandidates(1).first else {continue}
+                        let line=candidate.string
+                        let regex=try NSRegularExpression(pattern:"[A-Za-z0-9]+")
+                        for match in regex.matches(in:line,range:NSRange(line.startIndex...,in:line)) {
+                            guard let range=Range(match.range,in:line), let box=try? candidate.boundingBox(for:range) else {continue}
+                            let r=box.boundingBox
+                            words.append(["text":String(line[range]),"x":Double(r.minX),"y":Double(1-r.maxY),"w":Double(r.width),"h":Double(r.height)])
+                        }
+                    }
+                    ok(words)
+                } catch {fail(error)}
+            }
         case "put","all","get","remove","deleted","restoreDeleted","purgeDeleted","freeSpace","storageSize","backup","exportFile":
             store.queue.async {
                 do {

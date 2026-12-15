@@ -1,3 +1,11 @@
+# 維運相機 Pro V4.4.8 Native — 告警頁模擬副本
+
+- 照片編輯頁新增「一鍵乾淨頁模擬」，iOS Vision 本機辨識 ISSUE LIST、表頭、OPEN/FIXED 及 SAVE CHANGE；無法可靠定位時停止，不修改原圖。
+- 另存獨立模擬相簿，副本含永久可見的「模擬圖／非實際告警狀態」標示；原始照片與原浮水印版本不變。模擬副本保留來源 ID，兩種匯出版本皆含標示。
+- 模擬區為中性底色，不承諾還原原始背景或斜拍透視。未完成 iOS SDK 編譯及真機辨識測試。原生版更新，網頁版不變。
+- 備份後從 GitHub Actions → Build CameraPro IPA → Run workflow → main，下載 CameraPro-V4.4.8-IPA，解壓 CameraPro-v4.4.8.ipa，使用相同 Apple 帳號及原 Sideloadly 設定覆蓋安裝。勿刪除舊 App。
+
+## 上一版
 # 維運相機 Pro V4.4.7 Native — 禁止非輸入區域選字與長按選單
 
 以 V4.4.6 為基礎，不修改網頁版。Bundle ID、相簿資料格式、設定鍵、原生鏡頭與拍攝方式維持不變。
