@@ -176,12 +176,13 @@ html,body,#app,#camera,#liveFrame{background:transparent!important}#liveFrame #v
 #timePicker446 #timeDone446{background:#1e634a}
 #timePicker446 .timeSummary{font-variant-numeric:tabular-nums;color:var(--accent);text-align:center}
 
-/* V4.4.11: native-style display surfaces; editable text remains editable. */
+/* V4.4.12: native-style display surfaces; editable text remains editable. */
 #app,#app *{-webkit-user-select:none!important;user-select:none!important;-webkit-touch-callout:none!important}
 #app input:is([type="text"],[type="search"],[type="tel"],[type="email"],[type="url"],[type="password"],[type="number"],:not([type])),#app textarea,#app [contenteditable="true"],#app [contenteditable="true"] *{-webkit-user-select:text!important;user-select:text!important;-webkit-touch-callout:default!important}
 #app img,#app svg,#app canvas,#app video{-webkit-user-drag:none!important}
 
 #simPicker449{position:fixed;inset:0;z-index:100;display:flex;flex-direction:column;gap:10px;padding:calc(env(safe-area-inset-top) + 12px) 12px calc(env(safe-area-inset-bottom) + 12px);background:#101718;overflow:auto}
+#simPicker449,#simPicker449 *{-webkit-user-select:none!important;user-select:none!important;-webkit-touch-callout:none!important;-webkit-user-drag:none!important}
 #simPicker449 h2{font-size:18px;margin:0}#simPicker449 p{font-size:14px;line-height:1.5}
 #simStage449{position:relative;align-self:center;max-width:100%;touch-action:manipulation;flex:none;overflow:hidden}
 #simStage449 img{display:block;max-width:100%;max-height:56vh;width:auto;height:auto;object-fit:contain;pointer-events:none}
@@ -191,7 +192,7 @@ html,body,#app,#camera,#liveFrame{background:transparent!important}#liveFrame #v
 </style><title>維運相機 Pro</title></head><body>
 <main id="app">
 <section id="camera" aria-label="相機"><div id="liveFrame"><video id="video" autoplay muted playsinline></video></div><canvas id="preview"></canvas><div id="focusBox" hidden aria-hidden="true"><span id="focusLabel"></span></div><div id="empty" hidden role="alert"><p id="cameraMessage"></p><button id="retry">重試</button><button id="permissionSettings" class="quiet">開啟 iPhone 設定</button><button id="importFallback" hidden>匯入照片</button></div><div id="controls"><div id="topTools"><button id="gear" aria-label="設定" title="設定">⚙</button><button id="quickCloseup" hidden aria-label="系統相機微距鏡頭" title="系統相機微距鏡頭">⌖</button></div><button id="latestMarked" aria-label="開啟浮水印相簿" title="浮水印相簿"><img id="latestMarkedImage" alt="" hidden><svg id="latestMarkedEmpty" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8" cy="8" r="1.5"/><path d="m4 17 5-5 4 4 3-3 5 5"/></svg></button><button id="zoomReset" type="button" aria-label="目前倍率 1x，點一下恢復 1x" title="恢復 1x"><span id="zoomResetText">1x</span></button><div id="bottom"><div id="zoomPresets"><button data-z="0.5">0.5×</button><button data-z="1">1×</button><button data-z="2">2×</button><button data-z="5">5×</button><button data-z="10">10×</button></div><div class="zoomrow"><span id="zoomLabel">1.0×</span><input id="zoom" type="range" min="1" max="20" step="0.01" value="1" aria-label="縮放倍率"></div><button id="shutter" aria-label="拍照" disabled><span></span></button></div></div><div id="zoomDial" hidden><b id="dialValue">1×</b><input id="dialRange" type="range" min="1" max="20" step="0.01" aria-label="精細倍率"><button id="dialClose">完成</button></div><div id="badge" hidden></div><button id="idleOverlay" hidden><span>◉</span><strong id="idleText">省電待機 · 點一下恢復</strong></button><div id="flash"></div></section>
-<aside id="settings" hidden><header><div><b>相機設定</b><small>即時預覽 · V4.4.11 Native</small></div><button id="closeSettings">完成 ✓</button></header><div id="settingsScroll">
+<aside id="settings" hidden><header><div><b>相機設定</b><small>即時預覽 · V4.4.12 Native</small></div><button id="closeSettings">完成 ✓</button></header><div id="settingsScroll">
 <section class="albumTop" aria-label="相簿入口"><div class="albumTopGrid" style="grid-template-columns:1fr"><button id="openMarked"><span aria-hidden="true">▧</span>相簿</button></div></section><section><h2>快速功能</h2><div class="wrap"><button id="importPhoto">匯入原圖</button><button id="workModeSettings">作業站點</button><button id="nativeCapture" hidden>系統相機拍照備用</button><button id="orientation" hidden>原生旋轉感應</button><button id="switchCam">切換鏡頭</button></div><div class="ratioPanel"><h3>拍攝比例</h3><div class="ratioModes" role="group" aria-label="拍攝比例"><button type="button" data-ratio="4:3">4:3</button><button type="button" data-ratio="16:9">16:9</button></div><p class="hint">預覽與新拍攝照片同步切換比例；直拍自動轉為 3:4／9:16。</p></div><div class="torchPanel"><h3>手電筒／持續補光</h3><div class="torchModes" role="group" aria-label="補光模式"><button data-torch="auto">自動</button><button data-torch="off">關閉</button><button data-torch="on">打開</button></div><p id="torchStatus" hidden class="hint" role="status">正在確認鏡頭支援…</p><p class="hint">自動模式由原生相機決定拍攝閃光；開啟模式為持續補光。待機及背景會關閉補光。</p></div><div class="ratioPanel"><h3>對焦功能</h3><p id="focusStatus" hidden class="hint" role="status">正在確認鏡頭對焦支援…</p><button id="refocusCenter" type="button">中央重新對焦</button><button id="closeupNative" hidden type="button">代碼／近拍：使用系統相機</button><label id="manualFocusRow" hidden>手動焦距（依鏡頭支援）<input id="manualFocus" type="range"></label><button id="autoFocusReset" hidden>恢復自動對焦</button><p class="hint"></p><p class="hint">直接點拍照畫面對焦；雙指縮放、點浮水印仍維持原操作。對焦框只供預覽，不會寫進照片。</p></div><p id="cameraInfo" hidden class="hint">相機尚未啟動</p><p class="hint">使用原生靜態 JPEG 拍攝；依選定比例裁切，並保留未加浮水印的版本。</p></section>
 <section><h2>原生相機與手機相簿</h2><label class="line">拍照自動存入 iPhone 照片<input type="checkbox" id="autoSaveNative" checked></label><label class="line">同時存入無浮水印原圖<input type="checkbox" id="saveOriginalNative"></label><label class="line">固定超廣角（0.5×）<input type="checkbox" id="macroNative"></label><p class="hint" id="nativeStatus" hidden>原生相機由 AVFoundation 控制；近拍請確認鏡頭清晰後再按快門。</p></section><section><h2>拍照回饋</h2><label>快門震動<select id="shutterHaptic"><option value="off">關閉</option><option value="light">輕</option><option value="medium">中</option><option value="heavy">大</option></select></label></section><section><h2>省電模式</h2><label>相機品質／耗電<select id="powerProfile"><option value="eco">省電</option><option value="balanced">平衡</option><option value="detail">高畫質</option></select></label><p id="powerStatus" hidden class="hint"></p><label>停止鏡頭的閒置時間<select id="idleSeconds"><option value="5">5 秒</option><option value="10">10 秒</option><option value="15">15 秒（預設）</option><option value="30">30 秒</option><option value="60">60 秒</option><option value="120">120 秒</option><option value="0">不自動休眠</option></select></label><button id="sleepNow">立即省電待機</button><label class="line">高流暢預覽<input id="smoothPreview" type="checkbox" checked></label><label class="line">選取照片震動<input id="selectionHaptic" type="checkbox" checked></label><p class="hint">預覽直接顯示串流，浮水印獨立更新；閒置達設定時間即真正關閉鏡頭。點一下相機畫面恢復，背景也會停止鏡頭。支援裝置可用實體快門／音量鍵拍攝；背景不取景。</p></section><section><h2>浮水印位置</h2><label class="line"><span>鎖定浮水印（防誤觸）</span><input type="checkbox" id="locked"></label><button id="resetPos">回到右下角</button><p class="hint">解鎖後拖曳浮水印、雙指捏合調整大小；鎖定仍可點擊各列快速選擇，不會移動浮水印；在浮水印外雙指縮放鏡頭。手機轉向時保留相對位置；預設位於右下角。</p></section>
 <section><h2>時間</h2><label class="line">時間模式<select id="timeMode"><option value="now">現在時間（自動）</option><option value="custom">自訂時間（記憶）</option></select></label><label>自訂時間</label><input id="customTime" type="hidden"><button id="customTimePicker" type="button">選擇日期與時間</button><label class="line">顯示格式<select id="timeFormat"><option value="minute">YYYY-MM-DD HH:mm</option><option value="second">YYYY-MM-DD HH:mm:ss</option><option value="slash">YYYY/MM/DD HH:mm</option></select></label><p class="hint">自訂時間只改浮水印文字，App 另保留實際拍攝時間。</p></section>
@@ -210,7 +211,7 @@ const STATIONS = ["7-11二崙門市站", "7-11六腳門市站", "7-11北港朝�
 </script><script>
 'use strict';
 
-// V4.4.11: guard selection and drag, not touch/pointer events or keyboard editing.
+// V4.4.12: guard selection and drag, not touch/pointer events or keyboard editing.
 (function installNativeInteractionGuards(){
  const textTypes=new Set(['text','search','tel','email','url','password','number']);
  function isEditable(target){
@@ -852,7 +853,7 @@ const closeViewer440=closeViewer;closeViewer=function(){clearTimeout(tapDelay);l
 // Refresh thumbnails only after storage settles, and show real available space.
 storageInfo=async()=>{try{const [used,free]=await Promise.all([native('storageSize'),native('freeSpace')]);$('storageInfo').textContent='本機 '+(used/1048576).toFixed(1)+' MB'+(free>=0?' · 可用 '+(free/1073741824).toFixed(1)+' GB':'');}catch{}};
 
- // V4.4.11: clearly labeled, non-destructive training simulation.
+ // V4.4.12: clearly labeled, non-destructive training simulation.
  function words4410(words){
    return (Array.isArray(words)?words:[]).filter(v=>v&&typeof v.text==='string'&&[v.x,v.y,v.w,v.h].every(Number.isFinite)&&v.x>=0&&v.y>=0&&v.w>0&&v.h>0&&v.x+v.w<=1.001&&v.y+v.h<=1.001).map(v=>({...v,t:v.text.trim().toUpperCase(),cx:v.x+v.w/2,cy:v.y+v.h/2}));
  }
@@ -900,16 +901,14 @@ storageInfo=async()=>{try{const [used,free]=await Promise.all([native('storageSi
    g.drawImage(im,0,0);
    const q=p.map(v=>({x:v.x*w,y:v.y*h}));
    g.save();g.beginPath();q.forEach((v,i)=>i?g.lineTo(v.x,v.y):g.moveTo(v.x,v.y));g.closePath();
-   // Deliberately visible neutral training panel, never a purported actual cleared screen.
-   g.fillStyle='#e3e5df';g.fill();g.clip();
-   const cx=q.reduce((s,v)=>s+v.x,0)/4,cy=q.reduce((s,v)=>s+v.y,0)/4;
-   const rw=Math.min(Math.hypot(q[1].x-q[0].x,q[1].y-q[0].y),Math.hypot(q[2].x-q[3].x,q[2].y-q[3].y));
-   const rh=Math.min(Math.hypot(q[3].x-q[0].x,q[3].y-q[0].y),Math.hypot(q[2].x-q[1].x,q[2].y-q[1].y));
-   g.translate(cx,cy);g.rotate(Math.atan2(q[1].y-q[0].y,q[1].x-q[0].x));g.fillStyle='#744300';g.textAlign='center';g.textBaseline='middle';
-   g.font='bold '+Math.max(10,Math.floor(Math.min(rw/18,rh*.57)))+'px sans-serif';g.fillText('模擬圖｜非實際告警狀態',0,0,rw*.90);g.restore();
+   // Opaque, visibly patterned redaction, not a reconstructed screen.
+   g.fillStyle='#313b40';g.fill();g.clip();
+   const step=Math.max(12,Math.round(Math.min(w,h)*.025));
+   g.strokeStyle='#68787f';g.lineWidth=Math.max(2,step*.15);
+   g.beginPath();for(let i=-h;i<w+h;i+=step){g.moveTo(i,0);g.lineTo(i+h,h)}g.stroke();g.restore();
    const bh=Math.max(32,Math.round(Math.min(w,h)*.07));
    g.fillStyle='#713b00';g.fillRect(0,0,w,bh);g.fillStyle='#fff';g.font='bold '+Math.floor(bh*.56)+'px sans-serif';g.textAlign='center';g.textBaseline='middle';
-   g.fillText('模擬圖 / SIMULATION — 非實際告警狀態',w/2,bh/2,w*.96);
+   g.fillText('遮蔽副本 / REDACTED — 非實際告警狀態',w/2,bh/2,w*.96);
    return blob(c,.97);
  }
  function dragRect4411(a,b){
@@ -921,6 +920,8 @@ storageInfo=async()=>{try{const [used,free]=await Promise.all([native('storageSi
      const panel=el('section');panel.id='simPicker449';panel.setAttribute('role','dialog');panel.setAttribute('aria-modal','true');
      const title=el('h2','手拉框選'),note=el('p',reason+'。在照片上按住拖曳建立框線，拖動四角微調，按住框內移動。');
      const stage=el('div');stage.id='simStage449';stage.style.touchAction='none';
+     for(const type of ['selectstart','contextmenu','dragstart'])panel.addEventListener(type,e=>e.preventDefault(),true);
+     window.getSelection?.()?.removeAllRanges();
      const img=el('img');img.alt='來源照片，拖曳框選告警區';img.draggable=false;
      const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');svg.setAttribute('viewBox','0 0 1000 1000');svg.setAttribute('preserveAspectRatio','none');svg.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none';
      const status=el('p','');status.setAttribute('aria-live','polite');
@@ -941,17 +942,17 @@ storageInfo=async()=>{try{const [used,free]=await Promise.all([native('storageSi
      }
      function pos(e,r){return {x:clamp((e.clientX-r.left)/r.width),y:clamp((e.clientY-r.top)/r.height)}}
      function inside(p,q){return q.length===4&&q.every((a,i)=>{const b=q[(i+1)%4];return (b.x-a.x)*(p.y-a.y)-(b.y-a.y)*(p.x-a.x)>=0})}
-     stage.onpointerdown=e=>{
+     function beginDrag(e){
        if(gesture||!e.isPrimary||e.button!==0)return;
        const r=img.getBoundingClientRect();if(!r.width||!r.height)return;
        e.preventDefault();const p=pos(e,r),before=copy(points);
        const distances=points.map(v=>Math.hypot((v.x-p.x)*r.width,(v.y-p.y)*r.height));
        const i=distances.indexOf(Math.min(...distances));
        const mode=i>=0&&distances[i]<=24?'corner':inside(p,points)?'move':'new';
-       gesture={id:e.pointerId,p,before,mode,i};stage.setPointerCapture(e.pointerId);
+       gesture={id:e.pointerId,p,before,mode,i};if(e.pointerType!=='touch'){try{stage.setPointerCapture(e.pointerId)}catch{}}
        if(mode==='new')points=dragRect4411(p,p);paint();
      };
-     stage.onpointermove=e=>{
+     function moveDrag(e){
        if(!gesture||e.pointerId!==gesture.id)return;e.preventDefault();
        const r=img.getBoundingClientRect();if(!r.width||!r.height)return;
        const p=pos(e,r),g=gesture;
@@ -965,15 +966,22 @@ storageInfo=async()=>{try{const [used,free]=await Promise.all([native('storageSi
        const g=gesture;gesture=null;
        if(cancelled||!quadValid4410(points))points=g.before;
        else if(JSON.stringify(points)!==JSON.stringify(g.before)){history.push(g.before);if(history.length>30)history.shift();}
-       if(stage.hasPointerCapture(e.pointerId))stage.releasePointerCapture(e.pointerId);paint();
+       try{if(stage.hasPointerCapture(e.pointerId))stage.releasePointerCapture(e.pointerId)}catch{}paint();
      }
-     stage.onpointerup=e=>{stage.onpointermove(e);endGesture(e,false)};
-     stage.onpointercancel=e=>endGesture(e,true);
-     stage.onlostpointercapture=e=>endGesture(e,true);
+     stage.onpointerdown=e=>{if(e.pointerType!=='touch')beginDrag(e)};
+     stage.onpointermove=e=>{if(e.pointerType!=='touch')moveDrag(e)};
+     stage.onpointerup=e=>{if(e.pointerType!=='touch'){moveDrag(e);endGesture(e,false)}};
+     stage.onpointercancel=e=>{if(e.pointerType!=='touch')endGesture(e,true)};
+     stage.onlostpointercapture=e=>{if(e.pointerType!=='touch')endGesture(e,true)};
+     const touchEvent=(e,t)=>({pointerId:t.identifier,pointerType:'touch',isPrimary:true,button:0,clientX:t.clientX,clientY:t.clientY,preventDefault:()=>{if(e.cancelable)e.preventDefault()}});
+     stage.addEventListener('touchstart',e=>{if(e.cancelable)e.preventDefault();if(!gesture&&e.touches.length===1)beginDrag(touchEvent(e,e.changedTouches[0]));},{passive:false});
+     stage.addEventListener('touchmove',e=>{if(e.cancelable)e.preventDefault();if(!gesture)return;const t=Array.from(e.changedTouches).find(t=>t.identifier===gesture.id);if(t)moveDrag(touchEvent(e,t));},{passive:false});
+     stage.addEventListener('touchend',e=>{if(e.cancelable)e.preventDefault();if(!gesture)return;const t=Array.from(e.changedTouches).find(t=>t.identifier===gesture.id);if(t){const p=touchEvent(e,t);moveDrag(p);endGesture(p,false)}},{passive:false});
+     stage.addEventListener('touchcancel',e=>{if(e.cancelable)e.preventDefault();if(gesture)endGesture({pointerId:gesture.id},true)},{passive:false});
      img.onerror=()=>{toast('來源照片無法載入');finish(null)};
      img.onload=()=>{if(quadValid4410(suggested))points=copy(suggested);paint()};
      const buttons=el('div',null,'wrap');buttons.append(cancel,reset,undo,apply);
-     stage.append(img,svg);panel.append(title,note,stage,status,buttons,el('small','模擬副本保留永久可見標示，不代表實際告警狀態。原始照片不變。'));
+     stage.append(img,svg);panel.append(title,note,stage,status,buttons,el('small','遮蔽副本保留永久可見標示與斜紋，不代表實際告警狀態。原始照片不變。'));
      document.body.append(panel);paint();img.src=url;
    });
  }
