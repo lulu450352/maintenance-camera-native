@@ -13,11 +13,11 @@ cp -R "$APP" build/ipa/Payload/CameraPro.app
 APP="$PWD/build/ipa/Payload/CameraPro.app"
 plutil -lint "$APP/Info.plist"
 test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist")" = tw.maintenance.camerapro.native
-test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$APP/Info.plist")" = 4.4.14
+test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$APP/Info.plist")" = 4.4.15
 xattr -cr "$APP"
 codesign --force --sign - --timestamp=none "$APP"
 codesign --verify --strict --verbose=2 "$APP"
-rm -f build/CameraPro-v4.4.14.ipa
-ditto -c -k --norsrc --keepParent "$PWD/build/ipa/Payload" "$PWD/build/CameraPro-v4.4.14.ipa"
-unzip -t build/CameraPro-v4.4.14.ipa
-printf '\nIPA: %s\n' "$PWD/build/CameraPro-v4.4.14.ipa"
+rm -f build/CameraPro-v4.4.15.ipa
+ditto -c -k --norsrc --keepParent "$PWD/build/ipa/Payload" "$PWD/build/CameraPro-v4.4.15.ipa"
+unzip -t build/CameraPro-v4.4.15.ipa
+printf '\nIPA: %s\n' "$PWD/build/CameraPro-v4.4.15.ipa"

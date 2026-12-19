@@ -190,9 +190,13 @@ final class CameraController: UIViewController, WKScriptMessageHandlerWithReply,
         case "cameraHealth":
             engine.queue.async {
                 let running=self.engine.session.isRunning, interrupted=self.engine.session.isInterrupted
+                let rateInfo = self.engine.previewRateInfo()
                 DispatchQueue.main.async {
                     let layer=self.engine.preview
-                    ok(["running":running,"interrupted":interrupted,"previewing":layer.isPreviewing,"visible":!layer.isHidden && layer.bounds.width>2 && layer.bounds.height>2])
+                    var state = rateInfo
+                    state["running"] = running; state["interrupted"] = interrupted
+                    state["previewing"] = layer.isPreviewing; state["visible"] = !layer.isHidden && layer.bounds.width > 2 && layer.bounds.height > 2
+                    ok(state)
                 }
             }
         case "pickImports":

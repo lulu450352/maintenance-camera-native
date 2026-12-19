@@ -74,6 +74,9 @@ final class CameraEngine: NSObject, AVCapturePhotoCaptureDelegate, AVCaptureSess
                         self.multiplier = (!front && d.deviceType == .builtInUltraWideCamera) ? 0.5 : 1
                         self.output.maxPhotoQualityPrioritization = .quality
                         try d.lockForConfiguration()
+                        // Select a 60-fps-capable equivalent only during initial input setup.
+                        // Do not trade away photo sizes, sensor binning, pixel format or preview geometry.
+                        self.selectCompatiblePreviewFormatLocked(d)
                         if d.isFocusModeSupported(.continuousAutoFocus) { d.focusMode = .continuousAutoFocus }
                         if d.isExposureModeSupported(.continuousAutoExposure) { d.exposureMode = .continuousAutoExposure }
                         if d.minExposureTargetBias <= 0 && d.maxExposureTargetBias >= 0 { d.setExposureTargetBias(0, completionHandler:nil) }
@@ -119,21 +122,56 @@ final class CameraEngine: NSObject, AVCapturePhotoCaptureDelegate, AVCaptureSess
     func sessionControlsWillEnterFullscreenAppearance(_ session: AVCaptureSession) { hardwareControlsVisible?(true) }
     func sessionControlsWillExitFullscreenAppearance(_ session: AVCaptureSession) { hardwareControlsVisible?(false) }
     func sessionControlsDidBecomeInactive(_ session: AVCaptureSession) { hardwareControlsVisible?(false) }
+    // Must be called inside session configuration and with the device locked.
+    private func selectCompatiblePreviewFormatLocked(_ d: AVCaptureDevice) {
+        let original = d.activeFormat
+        func supports(_ f: AVCaptureDevice.Format, _ rate: Double) -> Bool {
+            f.videoSupportedFrameRateRanges.contains { $0.minFrameRate <= rate + 0.01 && $0.maxFrameRate >= rate - 0.01 }
+        }
+        guard !supports(original, 60) else { return }
+        let originalVideo = CMVideoFormatDescriptionGetDimensions(original.formatDescription)
+        let originalSubtype = CMFormatDescriptionGetMediaSubType(original.formatDescription)
+        let originalSizes = original.supportedMaxPhotoDimensions
+        guard !originalSizes.isEmpty else { return }
+        if let candidate = d.formats.first(where: { f in
+            let video = CMVideoFormatDescriptionGetDimensions(f.formatDescription)
+            return video.width == originalVideo.width && video.height == originalVideo.height &&
+                CMFormatDescriptionGetMediaSubType(f.formatDescription) == originalSubtype &&
+                f.isVideoBinned == original.isVideoBinned &&
+                (!original.isVideoHDRSupported || f.isVideoHDRSupported) &&
+                supports(f, 30) && supports(f, 60) &&
+                originalSizes.allSatisfy { size in f.supportedMaxPhotoDimensions.contains { $0.width == size.width && $0.height == size.height } }
+        }) {
+            d.activeFormat = candidate
+        }
+    }
+    // Battery percentage alone must not silently throttle the camera to 15 fps.
+    private func previewLimit() -> (Double, String) {
+        let thermal = ProcessInfo.processInfo.thermalState
+        if thermal == .critical { return (15, "嚴重過熱保護") }
+        if thermal == .serious { return (30, "過熱保護") }
+        if ProcessInfo.processInfo.isLowPowerModeEnabled { return (30, "系統低耗電模式") }
+        return (60, "")
+    }
+    // Read on the session queue. This is the configured rate, not a measured delivered FPS.
+    func previewRateInfo() -> [String: Any] {
+        let (limit, reason) = previewLimit()
+        return ["fps": fps, "requestedFPS": requestedFPS, "limitFPS": limit, "rateReason": reason, "lowBattery": lowBattery]
+    }
     private func applyFrameRateLocked(_ requested: Double) {
         requestedFPS = requested
         guard let d = device else { return }
-        let thermal = ProcessInfo.processInfo.thermalState
-        let limit: Double = thermal == .critical || thermal == .serious || ProcessInfo.processInfo.isLowPowerModeEnabled || lowBattery ? 15 : 60
+        let (limit, _) = previewLimit()
         let target = min(requested, limit)
         let ranges = d.activeFormat.videoSupportedFrameRateRanges
-        // Never change the active format or physical input just to reach 60 fps.
+        // A rate change must never rebuild the session or change the active format.
         guard let range = ranges.min(by: { abs(min(max(target,$0.minFrameRate),$0.maxFrameRate)-target) < abs(min(max(target,$1.minFrameRate),$1.maxFrameRate)-target) }) else { return }
         let selected = min(max(target,range.minFrameRate),range.maxFrameRate)
         if abs(fps-selected) < 0.01 { return }
-        do { try d.lockForConfiguration(); defer { d.unlockForConfiguration() }; let duration = target >= range.maxFrameRate ? range.minFrameDuration : target <= range.minFrameRate ? range.maxFrameDuration : CMTime(seconds:1/target,preferredTimescale:600000); d.activeVideoMinFrameDuration=duration; d.activeVideoMaxFrameDuration=duration; fps=selected } catch {}
+        do { try d.lockForConfiguration(); defer { d.unlockForConfiguration() }; let duration = target >= range.maxFrameRate ? range.minFrameDuration : target <= range.minFrameRate ? range.maxFrameDuration : CMTime(seconds:1/selected,preferredTimescale:600000); d.activeVideoMinFrameDuration=duration; d.activeVideoMaxFrameDuration=duration; fps=selected } catch {}
     }
     func frameRate(_ value:Double, done:@escaping(Double)->Void) { queue.async { self.applyFrameRateLocked(value); done(self.fps) } }
-    func setLowBattery(_ low:Bool) { queue.async { self.lowBattery=low; if self.session.isRunning { self.applyFrameRateLocked(self.requestedFPS) } } }
+    func setLowBattery(_ low:Bool) { queue.async { self.lowBattery=low } }
     func refreshPower() { queue.async { if self.session.isRunning { self.applyFrameRateLocked(self.requestedFPS) } } }
     func stop() { queue.async { [weak self] in guard let self = self else { return }; self.stopZoomTracking(); self.restoreContinuousFocus(force: true); try? self.torchLocked("off"); if self.pending != nil { self.finish(.failure(CameraFailure(message:"相機已停止，請重試"))) }; if self.session.isRunning { self.session.stopRunning() } } }
     func invalidate() { queue.async { [weak self] in

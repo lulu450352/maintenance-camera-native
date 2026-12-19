@@ -1,3 +1,11 @@
+# 維運相機 Pro V4.4.15 Native — 取景流暢度優化
+
+- 移除電量低於 20% 即強制 15 FPS 的限制。高流暢預覽維持 60 FPS 目標；系統低耗電與 serious 過熱限制 30 FPS，critical 過熱限制 15 FPS。手動省電仍保留原 15 FPS。
+- 只在初始化鏡頭時尋找同預覽尺寸、像素格式、binning、HDR 能力且保留原靜態照片尺寸的 30/60 FPS 相容格式；找不到即保留原格式並使用支援幀率。不中途切鏡或為了 60 FPS 降低照片規格。
+- 設定頁顯示最近設定的鏡頭幀率（非實測送達 FPS）、目前目標及限制原因。既有相機恢復、拍照、浮水印、相簿、設定與 Bundle ID 維持。
+- JavaScript 語法與版本一致性檢查通過；仍需 iOS SDK 編譯及 iPhone 真機測試，不能保證任何環境都達到 60 FPS 或與內建相機完全相同。
+- 更新：GitHub Actions → Build CameraPro IPA → Run workflow → main → CameraPro-V4.4.15-IPA；先備份，使用原 Sideloadly 設定覆蓋安裝，勿刪除舊 App。
+
 # 維運相機 Pro V4.4.14 Native — iPhone 相簿匯入、相機恢復與倍率修正
 
 - 相簿及設定新增原生 iPhone 照片選擇器（最多 20 張／次），HEIC/JPEG 等相容影像由 ImageIO 正向轉為最長邊 4096 的 JPEG，套用選擇當下站點、作業、工程師及樣式；顯示匯入時間（自訂時間則明確標為自訂），不冒充原拍攝時間；系統原照不動，App 保留匯入版及浮水印版。
