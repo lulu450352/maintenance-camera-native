@@ -3,6 +3,9 @@ import WebKit
 import AVKit
 import AVFoundation
 import Vision
+import PhotosUI
+import UniformTypeIdentifiers
+import ImageIO
 
 @main
 final class AppDelegate: UIResponder, UIApplicationDelegate {
@@ -14,13 +17,16 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
     }
 }
 
-final class CameraController: UIViewController, WKScriptMessageHandlerWithReply, WKUIDelegate, WKNavigationDelegate {
+final class CameraController: UIViewController, WKScriptMessageHandlerWithReply, WKUIDelegate, WKNavigationDelegate, PHPickerViewControllerDelegate {
     private let engine = CameraEngine()
     private let store = PhotoStore()
     private var web: WKWebView!
     private var hardware: AVCaptureEventInteraction?
     private var layoutRect = CGRect.zero
     private var loaded = false
+    private var importReply: ((Any?,String?) -> Void)?
+    private var importProviders: [NSItemProvider] = []
+    private var importReading = false
     private var lastInterfaceOrientation: UIInterfaceOrientation?
     private var lastOrientationMessage = ""
     private var orientationPort = "right"
@@ -77,7 +83,12 @@ final class CameraController: UIViewController, WKScriptMessageHandlerWithReply,
         observers.append(nc.addObserver(forName:UIDevice.orientationDidChangeNotification,object:nil,queue:.main){[weak self] _ in self?.syncOrientation()})
         observers.append(nc.addObserver(forName:UIApplication.didEnterBackgroundNotification,object:nil,queue:.main){[weak self] _ in self?.background()})
         observers.append(nc.addObserver(forName:UIApplication.didBecomeActiveNotification,object:nil,queue:.main){[weak self] _ in self?.foreground()})
-        observers.append(nc.addObserver(forName:AVCaptureSession.wasInterruptedNotification,object:engine.session,queue:.main){[weak self] _ in self?.background()})
+        observers.append(nc.addObserver(forName:AVCaptureSession.wasInterruptedNotification,object:engine.session,queue:.main){[weak self] _ in
+            guard let self=self else{return};self.engine.preview.isHidden=true;self.hardware?.isEnabled=false;self.js("window.nativeCameraInterrupted?.()")
+        })
+        observers.append(nc.addObserver(forName:AVCaptureSession.runtimeErrorNotification,object:engine.session,queue:.main){[weak self] _ in
+            guard let self=self else{return};self.engine.preview.isHidden=true;self.hardware?.isEnabled=false;self.engine.invalidate();self.js("window.nativeCameraRuntimeError?.()")
+        })
         observers.append(nc.addObserver(forName:AVCaptureSession.interruptionEndedNotification,object:engine.session,queue:.main){[weak self] _ in if UIApplication.shared.applicationState == .active { self?.foreground() }})
         if let file=Bundle.main.url(forResource:"index",withExtension:"html",subdirectory:"CameraWeb") { web.loadFileURL(file,allowingReadAccessTo:file.deletingLastPathComponent()) }
         else { web.loadHTMLString("<h1>App 資源缺失，請重新編譯</h1>",baseURL:nil) }
@@ -106,13 +117,36 @@ final class CameraController: UIViewController, WKScriptMessageHandlerWithReply,
 
     private func updateBattery() { let d=UIDevice.current; engine.setLowBattery(d.batteryLevel >= 0 && d.batteryLevel <= 0.20 && d.batteryState != .charging && d.batteryState != .full) }
     private func background() { engine.preview.isHidden=true;hardware?.isEnabled=false;engine.stop();js("window.nativeBackground?.()") }
-    private func foreground() { if loaded { js("window.nativeForeground?.()") } }
+    private func foreground() { if loaded { updatePreviewFrame();js("window.nativeForeground?.()") } }
     private func js(_ code:String) { DispatchQueue.main.async { [weak self] in self?.web?.evaluateJavaScript(code,completionHandler:nil) } }
     // Suppress link/image previews while preserving text input and custom gestures.
     func webView(_ webView: WKWebView, contextMenuConfigurationForElement elementInfo: WKContextMenuElementInfo, completionHandler: @escaping (UIContextMenuConfiguration?) -> Void) {
         completionHandler(nil)
     }
-    func webView(_ webView:WKWebView,didFinish navigation:WKNavigation!) { loaded=true;syncOrientation() }
+    func webView(_ webView:WKWebView,didFinish navigation:WKNavigation!) { loaded=true;lastOrientationMessage="";syncOrientation() }
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        loaded=false;engine.preview.isHidden=true;hardware?.isEnabled=false;engine.stop()
+        importReply=nil;importProviders.removeAll();webView.reload()
+    }
+    func picker(_ picker:PHPickerViewController,didFinishPicking results:[PHPickerResult]) {
+        importProviders=results.map{$0.itemProvider}
+        let reply=importReply;importReply=nil
+        picker.dismiss(animated:true){reply?(results.count,nil)}
+    }
+    private func normalizedImport(_ data:Data) throws -> Data {
+        guard let source=CGImageSourceCreateWithData(data as CFData,nil),
+              let image=CGImageSourceCreateThumbnailAtIndex(source,0,[
+                kCGImageSourceCreateThumbnailFromImageAlways:true,
+                kCGImageSourceCreateThumbnailWithTransform:true,
+                kCGImageSourceThumbnailMaxPixelSize:4096,
+                kCGImageSourceShouldCacheImmediately:true
+              ] as CFDictionary) else {throw CameraFailure(message:"照片無法解碼")}
+        let out=NSMutableData()
+        guard let dest=CGImageDestinationCreateWithData(out as CFMutableData,UTType.jpeg.identifier as CFString,1,nil) else {throw CameraFailure(message:"照片轉換失敗")}
+        CGImageDestinationAddImage(dest,image,[kCGImageDestinationLossyCompressionQuality:0.97] as CFDictionary)
+        guard CGImageDestinationFinalize(dest) else {throw CameraFailure(message:"照片轉換失敗")}
+        return out as Data
+    }
     func webView(_ webView:WKWebView,decidePolicyFor navigationAction:WKNavigationAction,decisionHandler:@escaping(WKNavigationActionPolicy)->Void) {
         guard let u=navigationAction.request.url else {decisionHandler(.cancel);return}
         decisionHandler(u.isFileURL || u.scheme=="about" || u.scheme=="nativephoto" ? .allow:.cancel)
@@ -151,8 +185,41 @@ final class CameraController: UIViewController, WKScriptMessageHandlerWithReply,
         case "start":
             guard UIApplication.shared.applicationState != .background else {fail(CameraFailure(message:"App 不在前景"));return}
             engine.start(front:b["front"] as? Bool ?? false,macro:b["macro"] as? Bool ?? false,profile:b["profile"] as? String ?? "balanced",zoom:number("zoom",1),torch:b["torch"] as? String ?? "off",previewFPS:number("fps",30)) { result in
-                DispatchQueue.main.async { if case .success = result { self.engine.preview.isHidden=false;self.syncOrientation() };finish(result) }
+                DispatchQueue.main.async { if case .success = result, UIApplication.shared.applicationState == .active { self.updatePreviewFrame();self.engine.preview.connection?.isEnabled=true;self.engine.preview.isHidden=false;self.syncOrientation() };finish(result) }
             }
+        case "cameraHealth":
+            engine.queue.async {
+                let running=self.engine.session.isRunning, interrupted=self.engine.session.isInterrupted
+                DispatchQueue.main.async {
+                    let layer=self.engine.preview
+                    ok(["running":running,"interrupted":interrupted,"previewing":layer.isPreviewing,"visible":!layer.isHidden && layer.bounds.width>2 && layer.bounds.height>2])
+                }
+            }
+        case "pickImports":
+            guard importReply == nil, !importReading, presentedViewController == nil else {fail(CameraFailure(message:"照片選擇器忙碌"));return}
+            importProviders.removeAll()
+            var config=PHPickerConfiguration()
+            config.filter = .images
+            config.selectionLimit=20
+            config.preferredAssetRepresentationMode = .current
+            let picker=PHPickerViewController(configuration:config);picker.delegate=self
+            importReply=replyHandler;present(picker,animated:true)
+        case "nextImport":
+            guard !importReading,!importProviders.isEmpty else {fail(CameraFailure(message:"沒有待匯入照片"));return}
+            let provider=importProviders.removeFirst()
+            guard let type=provider.registeredTypeIdentifiers.first(where:{UTType($0)?.conforms(to:.image)==true}) else {fail(CameraFailure(message:"不支援此照片格式"));return}
+            importReading=true
+            provider.loadFileRepresentation(forTypeIdentifier:type){[weak self] url,error in
+                guard let self=self else{return}
+                do {
+                    if let error=error{throw error}
+                    guard let url=url else{throw CameraFailure(message:"無法取得照片")}
+                    let data=try Data(contentsOf:url,options:.mappedIfSafe)
+                    let jpeg=try self.normalizedImport(data)
+                    DispatchQueue.main.async{self.importReading=false;ok(jpeg.base64EncodedString())}
+                }catch{DispatchQueue.main.async{self.importReading=false;fail(error)}}
+            }
+        case "clearImports":importProviders.removeAll();ok(true)
         case "stop":engine.preview.isHidden=true;hardware?.isEnabled=false;engine.stop();ok(true)
         case "zoom":engine.zoom(number("value",1)){finish($0)}
         case "torch":engine.torch(b["mode"] as? String ?? "off"){e in if let e=e{fail(e)}else{ok(true)}}

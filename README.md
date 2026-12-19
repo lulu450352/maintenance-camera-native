@@ -1,3 +1,11 @@
+# 維運相機 Pro V4.4.14 Native — iPhone 相簿匯入、相機恢復與倍率修正
+
+- 相簿及設定新增原生 iPhone 照片選擇器（最多 20 張／次），HEIC/JPEG 等相容影像由 ImageIO 正向轉為最長邊 4096 的 JPEG，套用選擇當下站點、作業、工程師及樣式；顯示匯入時間，不冒充原拍攝時間；系統原照不動，App 保留匯入版及浮水印版。
+- 監測 AVFoundation session 與 preview layer；中斷或前景恢復時重新連線，預覽異常有有限重試及手動重試。新安裝預設閒置 60 秒，既有使用者設定保留。
+- 主鏡頭與前鏡頭採物理 1x 基準，固定超廣角 0.5x，重新喚醒回到鏡頭預設倍率；保留手動變焦。
+- 保留原 Bundle ID、資料格式、V4.4.13 功能。尚未 iOS SDK 編譯及真機測試。
+- 更新：GitHub Actions → Build CameraPro IPA → Run workflow → main → CameraPro-V4.4.14-IPA，使用原 Sideloadly 簽名覆蓋安裝，先備份勿刪除。
+
 # 維運相機 Pro V4.4.13 Native — 背景修復示意
 
 - 使用本機周圍顏色取樣及距離加權插值，移除大色塊及斜紋，保留明確的頂部編輯標示及修復範圍線。此為近似背景修復，非生成式 AI，非實際告警紀錄。

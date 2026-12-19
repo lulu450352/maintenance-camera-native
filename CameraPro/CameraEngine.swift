@@ -26,6 +26,7 @@ final class CameraEngine: NSObject, AVCapturePhotoCaptureDelegate, AVCaptureSess
     private var isFront = false
     private var torchMode = "off"
     private var configured = false
+    private var needsRebuild = false
     private var fps: Double = 0
     private var tapFocusGeneration = 0
     private var tapFocusActive = false
@@ -44,7 +45,7 @@ final class CameraEngine: NSObject, AVCapturePhotoCaptureDelegate, AVCaptureSess
                 do {
                     self.stopZoomTracking()
                     // Reuse the configured input/output on standby wake or repeated start.
-                    if self.configured, self.device != nil, self.input != nil, self.isFront == front, self.isMacro == macro {
+                    if self.configured, !self.needsRebuild, self.device != nil, self.input != nil, self.isFront == front, self.isMacro == macro {
                         self.profile = profile
                         self.applyFrameRateLocked(profile == "eco" ? 15 : previewFPS)
                         if !self.session.isRunning { self.session.startRunning() }
@@ -69,9 +70,8 @@ final class CameraEngine: NSObject, AVCapturePhotoCaptureDelegate, AVCaptureSess
                         let i = try AVCaptureDeviceInput(device: d)
                         guard self.session.canAddInput(i) else { throw CameraFailure(message: "無法使用選擇的鏡頭") }
                         self.session.addInput(i); if self.session.canSetSessionPreset(.photo) { self.session.sessionPreset = .photo }; self.input = i; self.device = d; self.fps = 0; self.isFront = front; self.profile = profile; self.isMacro = macro
-                        if #available(iOS 18.0, *) { self.multiplier = max(0.01, d.displayVideoZoomFactorMultiplier) }
-                        else { self.multiplier = (!front && (d.deviceType == .builtInUltraWideCamera || d.constituentDevices.contains(where: { $0.deviceType == .builtInUltraWideCamera }))) ? 0.5 : 1 }
-                        if macro && !front && d.deviceType == .builtInUltraWideCamera { self.multiplier = 0.5 }
+                        // Explicit physical lenses: main and front use their native 1x; ultra-wide starts at 0.5x.
+                        self.multiplier = (!front && d.deviceType == .builtInUltraWideCamera) ? 0.5 : 1
                         self.output.maxPhotoQualityPrioritization = .quality
                         try d.lockForConfiguration()
                         if d.isFocusModeSupported(.continuousAutoFocus) { d.focusMode = .continuousAutoFocus }
@@ -86,7 +86,7 @@ final class CameraEngine: NSObject, AVCapturePhotoCaptureDelegate, AVCaptureSess
                             if self.output.isResponsiveCaptureEnabled && self.output.isFastCapturePrioritizationSupported { self.output.isFastCapturePrioritizationEnabled = true }
                         }
                         self.configureHardwareControls(d)
-                        self.session.commitConfiguration()
+                        self.session.commitConfiguration();self.needsRebuild=false
                     } catch { self.session.commitConfiguration(); throw error }
                     // Apply the frame rate only if the active format actually supports it.
                     if let d = self.device {
@@ -135,7 +135,13 @@ final class CameraEngine: NSObject, AVCapturePhotoCaptureDelegate, AVCaptureSess
     func frameRate(_ value:Double, done:@escaping(Double)->Void) { queue.async { self.applyFrameRateLocked(value); done(self.fps) } }
     func setLowBattery(_ low:Bool) { queue.async { self.lowBattery=low; if self.session.isRunning { self.applyFrameRateLocked(self.requestedFPS) } } }
     func refreshPower() { queue.async { if self.session.isRunning { self.applyFrameRateLocked(self.requestedFPS) } } }
-    func stop() { queue.async { [weak self] in guard let self = self else { return }; self.stopZoomTracking(); self.restoreContinuousFocus(force: true); try? self.torchLocked("off"); if self.session.isRunning { self.session.stopRunning() } } }
+    func stop() { queue.async { [weak self] in guard let self = self else { return }; self.stopZoomTracking(); self.restoreContinuousFocus(force: true); try? self.torchLocked("off"); if self.pending != nil { self.finish(.failure(CameraFailure(message:"相機已停止，請重試"))) }; if self.session.isRunning { self.session.stopRunning() } } }
+    func invalidate() { queue.async { [weak self] in
+        guard let self=self else{return}
+        self.needsRebuild=true;self.stopZoomTracking()
+        if self.pending != nil {self.finish(.failure(CameraFailure(message:"相機中斷，請重試")))}
+        if self.session.isRunning {self.session.stopRunning()}
+    } }
     private func info(z: Double) -> [String: Any] {
         guard let d = device else { return [:] }
         return ["device":d.localizedName, "min":Double(d.minAvailableVideoZoomFactor*multiplier), "max":min(20,Double(d.maxAvailableVideoZoomFactor*multiplier)), "zoom":z, "fps":Int(fps.rounded()), "focus":d.isFocusPointOfInterestSupported, "manual":d.isLockingFocusWithCustomLensPositionSupported, "torch":d.hasTorch]
