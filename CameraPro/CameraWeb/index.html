@@ -230,7 +230,7 @@ function cleanArr(a){return Array.isArray(a)?[...new Set(a.filter(x=>typeof x===
 const fontFamilies={system:'-apple-system, BlinkMacSystemFont, sans-serif',sans:'"PingFang TC", sans-serif',serif:'"Songti TC", Georgia, serif',mono:'Menlo, "PingFang TC", monospace'};
 const requiredFields=['station','task','engineer'];
 function normalizedStyle(k,s){const d=defaults.styles[k];s=s&&typeof s==='object'?s:{};const hex=(v,f)=>typeof v==='string'&&/^#[0-9a-f]{6}$/i.test(v)?v:f;const num=(v,f,min,max)=>v!=null&&v!==''&&Number.isFinite(Number(v))?Math.max(min,Math.min(max,Number(v))):f;return {on:requiredFields.includes(k)|| (s.on==null?d.on:s.on!==false),color:hex(s.color,d.color),size:num(s.size,d.size,1,8),bold:s.bold==null?d.bold:s.bold!==false,italic:s.italic===true,underline:s.underline===true,family:Object.hasOwn(fontFamilies,s.family)?s.family:'system',stroke:s.stroke!==false,strokeColor:hex(s.strokeColor,d.strokeColor),strokeWidth:num(s.strokeWidth,d.strokeWidth,1,16),label:typeof s.label==='string'?s.label.slice(0,100):d.label};}
-function validateSettings(v){const d=clone(defaults);if(!v||typeof v!=='object')return d;for(const k of ['tasks','engineers','selectedTasks','selectedEngineers','favorites','stationAdded','stationRemoved'])if(Array.isArray(v[k]))d[k]=cleanArr(v[k]);d.shutterHaptic=['off','light','medium','heavy'].includes(v.shutterHaptic)?v.shutterHaptic:'medium';let wp=v.workPlan;if(wp&&typeof wp==='object'&&typeof wp.day==='string'&&Array.isArray(wp.items)){d.workPlan={day:wp.day,items:wp.items.filter(x=>x&&typeof x.station==='string'&&x.station.trim()&&typeof x.task==='string'&&x.task.trim()).slice(0,100).map(x=>({id:typeof x.id==='string'?x.id:uid(),station:normalizeStation(x.station),task:x.task.trim().slice(0,100),done:x.done===true}))};}d.autoSaveNative=v.autoSaveNative!==false;d.saveOriginalNative=v.saveOriginalNative===true;d.macroNative=v.macroNative===true;d.stylePresets=Array.isArray(v.stylePresets)?v.stylePresets.filter(x=>x&&typeof x.name==='string'&&x.styles).slice(0,15).map(x=>({name:x.name.slice(0,40),styles:Object.fromEntries(fieldKeys.map(k=>[k,normalizedStyle(k,x.styles[k])])),x:Math.max(0,Math.min(1,Number(x.x)||0)),y:Math.max(0,Math.min(1,Number(x.y)||0))})):[];d.smoothPreview=v.smoothPreview!==false;d.selectionHaptic=v.selectionHaptic!==false;d.company=typeof v.company==='string'&&v.company.trim()?v.company.trim().slice(0,100):'益能科技';d.station=normalizeStation(v.station);for(const k of ['favorites','stationAdded','stationRemoved'])d[k]=d[k].map(normalizeStation).filter(Boolean);d.selectedTasks=d.selectedTasks.filter(x=>d.tasks.includes(x));d.selectedEngineers=d.selectedEngineers.filter(x=>d.engineers.includes(x));d.photoRatio=v.photoRatio==='16:9'?'16:9':'4:3';d.timeMode=v.timeMode==='custom'?'custom':'now';d.customTime=typeof v.customTime==='string'?v.customTime:'';d.timeFormat=['minute','second','slash'].includes(v.timeFormat)?v.timeFormat:'minute';d.extra=typeof v.extra==='string'?v.extra:'';d.locked=v.locked!==false;d.torchMode=['auto','off','on'].includes(v.torchMode)?v.torchMode:'off';d.idleSeconds=[0,5,10,15,30,60,120].includes(Number(v.idleSeconds))?Number(v.idleSeconds):15;if(v.powerRevision!==1&&d.idleSeconds===30)d.idleSeconds=15;d.powerProfile=['eco','balanced','detail'].includes(v.powerProfile)?v.powerProfile:'balanced';for(const k of ['x','y'])d[k]=Math.min(1,Math.max(0,Number(v[k])||0));for(const k of fieldKeys)d.styles[k]=normalizedStyle(k,v.styles?.[k]);return d}
+function validateSettings(v){const d=clone(defaults);if(!v||typeof v!=='object')return d;for(const k of ['tasks','engineers','selectedTasks','selectedEngineers','favorites','stationAdded','stationRemoved'])if(Array.isArray(v[k]))d[k]=cleanArr(v[k]);d.shutterHaptic=['off','light','medium','heavy'].includes(v.shutterHaptic)?v.shutterHaptic:'medium';let wp=v.workPlan;if(wp&&typeof wp==='object'&&typeof wp.day==='string'&&Array.isArray(wp.items)){d.workPlan={day:wp.day,items:wp.items.filter(x=>x&&typeof x.station==='string'&&x.station.trim()&&typeof x.task==='string'&&x.task.trim()).slice(0,100).map(x=>({id:typeof x.id==='string'?x.id:uid(),station:normalizeStation(x.station),task:x.task.trim().slice(0,100),done:x.done===true}))};}d.autoSaveNative=v.autoSaveNative!==false;d.saveOriginalNative=v.saveOriginalNative===true;d.macroNative=v.macroNative===true;d.stylePresets=Array.isArray(v.stylePresets)?v.stylePresets.filter(x=>x&&typeof x.name==='string'&&x.styles).slice(0,15).map(x=>({name:x.name.slice(0,40),styles:Object.fromEntries(fieldKeys.map(k=>[k,normalizedStyle(k,x.styles[k])])),x:Math.max(0,Math.min(1,Number(x.x)||0)),y:Math.max(0,Math.min(1,Number(x.y)||0))})):[];d.smoothPreview=v.smoothPreview!==false;d.selectionHaptic=v.selectionHaptic!==false;d.company=typeof v.company==='string'&&v.company.trim()?v.company.trim().slice(0,100):'益能科技';d.station=normalizeStation(v.station);for(const k of ['favorites','stationAdded','stationRemoved'])d[k]=d[k].map(normalizeStation).filter(Boolean);d.selectedTasks=d.selectedTasks.filter(x=>d.tasks.includes(x));d.selectedEngineers=d.selectedEngineers.filter(x=>d.engineers.includes(x));d.photoRatio=v.photoRatio==='16:9'?'16:9':'4:3';d.timeMode=v.timeMode==='custom'?'custom':'now';d.customTime=typeof v.customTime==='string'?v.customTime:'';d.timeFormat=['minute','second','slash'].includes(v.timeFormat)?v.timeFormat:'minute';d.extra=typeof v.extra==='string'?v.extra:'';d.locked=v.locked!==false;d.torchMode=['auto','off','on'].includes(v.torchMode)?v.torchMode:'off';d.idleSeconds=v.idleSeconds!=null&&[0,5,10,15,30,60,120].includes(Number(v.idleSeconds))?Number(v.idleSeconds):60;d.powerProfile=['eco','balanced','detail'].includes(v.powerProfile)?v.powerProfile:'balanced';for(const k of ['x','y'])d[k]=Math.min(1,Math.max(0,Number(v[k])||0));for(const k of fieldKeys)d.styles[k]=normalizedStyle(k,v.styles?.[k]);return d}
 let S;try{S=validateSettings(JSON.parse(localStorage.getItem(KEY)))}catch{S=clone(defaults)}
 let toastTimer;function toast(msg){$('toast').textContent=msg;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,3200)}
 function persist(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast('設定儲存失敗：裝置空間不足或瀏覽器限制')}}
@@ -1063,14 +1063,14 @@ storageInfo=async()=>{try{const [used,free]=await Promise.all([native('storageSi
  }
  async function requestCameraRecovery4414(){
    if(recoveryBusy4414||!canShoot()||sleeping||cameraBusy||shotBusy||waking)return;
-   if(recoveryCount4414>=2){camMessage('相機預覽中斷，點擊重試即可重新連線');return;}
+   if(recoveryCount4414>=2){recoveryCount4414=0;healthFailures4414=0;stopCamera();camMessage('相機預覽中斷，點擊重試即可重新連線');return;}
    recoveryBusy4414=true;recoveryCount4414++;recoveryAt4414=Date.now();healthFailures4414=0;
    try{stopCamera();sleeping=false;await wakeCamera();}finally{recoveryBusy4414=false;}
  }
  async function cameraWatch4414(){
    if(!canShoot()||sleeping||cameraBusy||shotBusy||waking||recoveryBusy4414||healthBusy4414)return;
    if(Date.now()-previewStarted4414<1600||Date.now()-recoveryAt4414<2500)return;
-   if(!ready&&!$('empty').hidden)return;
+   if(!ready&&!$('empty').hidden&&recoveryCount4414===0)return;
    healthBusy4414=true;const epoch=cameraEpoch;
    try{
      const state=await native('cameraHealth');
@@ -1079,7 +1079,7 @@ storageInfo=async()=>{try{const [used,free]=await Promise.all([native('storageSi
      if(ready&&state.running&&state.previewing&&state.visible){healthFailures4414=0;recoveryCount4414=0;return;}
      const decision=healthDecision4414({...state,previewing:ready&&state.previewing},++healthFailures4414,recoveryCount4414);
      if(decision==='recover')requestCameraRecovery4414();
-     else if(decision==='manual'){stopCamera();camMessage('相機預覽中斷，點擊重試即可重新連線');}
+     else if(decision==='manual'){recoveryCount4414=0;healthFailures4414=0;stopCamera();camMessage('相機預覽中斷，點擊重試即可重新連線');}
    }catch(e){console.warn('相機狀態檢查失敗',e);}
    finally{healthBusy4414=false;}
  }
@@ -1093,7 +1093,7 @@ storageInfo=async()=>{try{const [used,free]=await Promise.all([native('storageSi
    const buttons=[$('importPhoto'),$('importLibrary4414')];buttons.forEach(b=>b.disabled=true);
    const ts=Date.now(),meta=snapshot(ts);
    // The timestamp of an import is not evidence of the original capture time.
-   meta.time='匯入 '+dateText(ts,S.timeFormat);
+   meta.time=S.timeMode==='custom'&&Number.isFinite(+new Date(S.customTime))?'自訂 '+dateText(S.customTime,S.timeFormat):'匯入 '+dateText(ts,S.timeFormat);
    meta.timeMode='import';
    let total=0,done=0,failures=0,errors=[],first=null;
    try{
