@@ -513,9 +513,9 @@ async function watermark(original,meta){let img=await loadImage(original),c=docu
 async function importFiles(files){let count=0;for(let f of files){try{let ts=Date.now(),img=await loadImage(f),c=document.createElement('canvas'),ratio=Math.min(1,4096/Math.max(img.naturalWidth,img.naturalHeight));sizeCanvas(c,img.naturalWidth*ratio,img.naturalHeight*ratio);c.getContext('2d').drawImage(img,0,0,c.width,c.height);let original=f.type==='image/jpeg'?f:await blob(c),meta=snapshot(ts),marked=await watermark(original,meta);await put({id:uid(),capturedAt:ts,source:'import',meta,original,marked});count++}catch(e){toast('匯入失敗：'+e.message)}}toast(`已匯入 ${count} 張並建立浮水印版本`);if(!$('gallery').hidden)await refreshGallery()}
 for(let id of ['importPhoto','importFallback'])action(id,()=>$('fileInput').click());$('fileInput').onchange=e=>{importFiles([...e.target.files]);e.target.value=''};
 let nativeOpen=false;function openNativeCamera(){nativeOpen=true;suspendCamera();$('nativeInput').click()}action('nativeCapture',openNativeCamera);action('closeupNative',openNativeCamera);$('nativeInput').onchange=async e=>{try{await importFiles([...e.target.files])}finally{e.target.value='';nativeOpen=false;if(!document.hidden)wakeCamera()}};$('nativeInput').addEventListener('cancel',()=>{nativeOpen=false;if(!document.hidden)wakeCamera()});
-let records=[],kind='marked',activeAlbum=null,urls=[],editUrl='',editing=null,editMeta=null,showOriginal=false,editRev=0;
+let galleryCacheReady417=false,galleryDataVersion417=0;let records=[],kind='marked',activeAlbum=null,urls=[],editUrl='',editing=null,editMeta=null,showOriginal=false,editRev=0;
 function releaseUrls(){for(let u of urls)URL.revokeObjectURL(u);urls=[]}function urlFor(b){let u=URL.createObjectURL(b);urls.push(u);return u}
-async function refreshGallery(){try{records=newestFirst(await all());renderGallery()}catch(e){toast('相簿讀取失敗：'+e.message)}}
+async function refreshGallery(){try{const rev=galleryDataVersion417,rows=await all();if(rev!==galleryDataVersion417)return;records=newestFirst(rows);galleryCacheReady417=true;renderGallery()}catch(e){toast('相簿讀取失敗：'+e.message)}}
 let selectingPhotos=false,selectedPhotos=new Set(),revealedAlbum=null,albumDeleteBusy=false;
 function clearSelection(){finishPhotoDrag();selectingPhotos=false;selectedPhotos.clear();revealedAlbum=null}
 function currentAlbumRecords(){return records.filter(r=>albumKey(r)===activeAlbum)}
@@ -663,13 +663,13 @@ actualOpticalZoom=()=>zoom;digitalZoom=()=>1;
 zoomUI=function(){let z=Number(zoom.toFixed(1))+'x';if($('zoomResetText').textContent!==z){$('zoomResetText').textContent=z;$('zoomReset').setAttribute('aria-label','目前倍率 '+z+'，點一下恢復 1x');$('zoomLabel').textContent=z;}$('zoom').value=zoom;};
 stopCamera=function(){cancelMarkAnimation();markPose=null;focusDetailNext=false;manualDetail=false;cameraEpoch++;zoomDesired=null;ready=false;syncHardware(true);native('stop').catch(()=>{});resetFocusUI();lastDisplay=null;lastBounds=null;ctx.clearRect(0,0,preview.width,preview.height);lastMarkKey='';updateNativeStatus();};
 startCamera=async function(){if(cameraBusy||!nativeAppActive)return false;focusDetailNext=false;manualDetail=false;cameraBusy=true;zoomDesired=null;let epoch=++cameraEpoch;$('empty').hidden=true;$('shutter').disabled=true;try{geometryKey='';nativeRect='';layoutPreview();zoom=normalizeZoom4414(zoom,front,!!S.macroNative);const result=await native('start',{front,macro:!!S.macroNative,profile:S.powerProfile,zoom,torch:S.torchMode,fps:stablePreviewRate()});if(epoch!==cameraEpoch||sleeping){await native('stop');return false;}nativeCaps=result;zoom=normalizeZoom4414(result.zoom,front,!!S.macroNative);ready=true;previewStarted4414=Date.now();lastRate=stablePreviewRate();syncHardware(true);zoomUI();updateTorchUI();updateNativeStatus();$('empty').hidden=true;$('shutter').disabled=false;activity();layoutPreview();requestMark();return true;}catch(e){ready=false;syncHardware(true);if(epoch===cameraEpoch)camMessage('相機無法啟動：'+e.message);return false;}finally{cameraBusy=false;}};
-let nativeZoomFrame=0,lastZoomSent=0;
+let nativeZoomFrame=0,lastZoomSent=0,zoomDiscrete417=false;
 function normalizeZoom4414(v,front,macro){const base=front||!macro?1:.5;return Math.max(base,Number.isFinite(v)&&v>0?v:base);}
 function clampNativeZoom(n){return Math.max(front||!S.macroNative?1:.5,nativeCaps.min||1,Math.min(nativeCaps.max||20,n));}
 // Coalesce touch samples. Only one native request at a time; never repaint an older reply.
 setZoom=async function(n){queueZoom(n);};
-function pumpNativeZoom(){if(nativeZoomFrame||zoomWorking||zoomDesired===null)return;nativeZoomFrame=requestAnimationFrame(async t=>{nativeZoomFrame=0;if(zoomWorking||zoomDesired===null)return;if(t-lastZoomSent<32){pumpNativeZoom();return;}if(!ready||cameraBusy||shotBusy){zoomDesired=null;return;}let target=zoomDesired;zoomDesired=null;const epoch=cameraEpoch;lastZoomSent=t;zoomWorking=true;try{const z=await native('zoom',{value:target});if(epoch===cameraEpoch&&zoomDesired===null&&Number.isFinite(z)&&Math.abs(zoom-target)<0.0005){zoom=z;zoomUI();}}catch(e){console.warn(e);}finally{zoomWorking=false;pumpNativeZoom();}});}
-queueZoom=function(n){if(!ready||cameraBusy||shotBusy||!Number.isFinite(n))return;const target=clampNativeZoom(n);if(Math.abs(target-zoom)<0.0005)return;zoom=target;zoomUI();zoomDesired=target;pumpNativeZoom();};
+function pumpNativeZoom(){if(nativeZoomFrame||zoomWorking||zoomDesired===null)return;nativeZoomFrame=requestAnimationFrame(async t=>{nativeZoomFrame=0;if(zoomWorking||zoomDesired===null)return;if(t-lastZoomSent<32){pumpNativeZoom();return;}if(!ready||cameraBusy||shotBusy){zoomDesired=null;return;}let target=zoomDesired,discrete=zoomDiscrete417;zoomDesired=null;zoomDiscrete417=false;const epoch=cameraEpoch;lastZoomSent=t;zoomWorking=true;try{const z=await native('zoom',{value:target,discrete});if(epoch===cameraEpoch&&zoomDesired===null&&Number.isFinite(z)&&Math.abs(zoom-target)<0.0005){zoom=z;zoomUI();}}catch(e){console.warn(e);}finally{zoomWorking=false;pumpNativeZoom();}});}
+queueZoom=function(n,discrete=false){if(!ready||cameraBusy||shotBusy||!Number.isFinite(n))return;const target=clampNativeZoom(n);if(Math.abs(target-zoom)<0.0005)return;zoom=target;zoomUI();zoomDesired=target;zoomDiscrete417=discrete;pumpNativeZoom();};
 tapFocus=async function(x,y){if(!ready||cameraBusy||shotBusy||sleeping||!$('quick').hidden)return;activity();focusDetailNext=true;manualDetail=false;paintFocus(x,y,'request','');try{let supported=await native('focus',{x,y});if(!supported)paintFocus(x,y,'unavailable','');}catch{paintFocus(x,y,'error','');}};
 change('manualFocus',()=>native('manualFocus',{value:Number($('manualFocus').value)}).then(()=>{manualDetail=true;}).catch(e=>toast(e.message)));action('autoFocusReset',()=>{focusDetailNext=false;manualDetail=false;native('autoFocus').catch(e=>toast(e.message));});
 const oldUpdateTorch=updateTorchUI;updateTorchUI=function(){oldUpdateTorch();updateNativeStatus();};
@@ -710,10 +710,10 @@ window.nativeCameraRuntimeError=()=>{window.nativeCameraInterrupted();if(canShoo
 const decode=b64=>{let raw=atob(b64),a=new Uint8Array(raw.length);for(let i=0;i<raw.length;i++)a[i]=raw.charCodeAt(i);return new Blob([a],{type:'image/jpeg'});};
 const encode=async b=>(await dataURL(b)).split(',')[1];
 const withExif=async(b,ts)=>{let a=new Uint8Array(await b.slice(0,65536).arrayBuffer());if(a[0]!==255||a[1]!==216)return b;for(let i=2;i+9<a.length;){if(a[i]!==255)break;let marker=a[i+1];if(marker===218||marker===217)break;let n=(a[i+2]<<8)|a[i+3];if(n<2)break;if(marker===225&&String.fromCharCode(...a.slice(i+4,i+10))==='Exif\0\0')return b;i+=n+2;}return new Blob([b.slice(0,2),captureExif(ts),b.slice(2)],{type:'image/jpeg'});};
-putRaw=async r=>{let {original,marked,...metadata}=r;await native('put',{record:metadata,original:await encode(original),marked:await encode(await withExif(marked,r.capturedAt))});};
-all=()=>native('all');get=async id=>{let r=await native('get',{id});if(!r)return null;return {...r,original:decode(r.original),marked:decode(r.marked)};};removeRaw=id=>native('remove',{ids:[id]});
-latestRecord=async()=>{let rs=await all();return newestFirst(rs)[0]||null;};
-removePhotoBatch=async ids=>{await native('remove',{ids:[...ids]});await refreshLatest();};
+putRaw=async r=>{let {original,marked,...metadata}=r;await native('put',{record:metadata,original:await encode(original),marked:await encode(await withExif(marked,r.capturedAt))});galleryDataVersion417++;if(galleryCacheReady417){const v=Date.now(),row={...metadata,original:`nativephoto://record/${r.id}/original-thumb?v=${v}`,marked:`nativephoto://record/${r.id}/marked-thumb?v=${v}`};records=newestFirst([row,...records.filter(x=>x.id!==r.id)]);}};
+all=()=>native('all');get=async id=>{let r=await native('get',{id});if(!r)return null;return {...r,original:decode(r.original),marked:decode(r.marked)};};removeRaw=async id=>{await native('remove',{ids:[id]});galleryDataVersion417++;records=records.filter(r=>r.id!==id);};
+latestRecord=async()=>{const rev=galleryDataVersion417,rs=newestFirst(await all());if(rev===galleryDataVersion417&&$('gallery').hidden){records=rs;galleryCacheReady417=true;}return rs[0]||null;};
+removePhotoBatch=async ids=>{await native('remove',{ids:[...ids]});galleryDataVersion417++;const gone=new Set(ids);records=records.filter(r=>!gone.has(r.id));await refreshLatest();};
 const oldUrlFor=urlFor;urlFor=b=>typeof b==='string'?b:oldUrlFor(b);
 showLatest=async function(r){let rev=++thumbRev;latestInfo=r?{id:r.id,capturedAt:r.capturedAt}:null;let im=$('latestMarkedImage');if(thumbUrl)URL.revokeObjectURL(thumbUrl);thumbUrl='';if(r){im.src=typeof r.marked==='string'?r.marked:`nativephoto://record/${r.id}/marked-thumb?v=${Date.now()}`;}else im.removeAttribute('src');im.hidden=!r;$('latestMarkedEmpty').hidden=!!r;};
 // A bounded image window inside a native momentum-scroll, snap-paged gallery.
@@ -1232,6 +1232,67 @@ function renderCompactStyle416(){
 }
 change('unifiedStyle',()=>{S.unifiedStyle=$('unifiedStyle').checked;if(S.unifiedStyle){for(const k of fieldKeys)for(const prop of ['size','color','bold'])S.styles[k][prop]=S.styles.station[prop];}persist();renderCompactStyle416();lastMarkKey='';requestMark()});
 action('resetStyles',()=>{S.styles=clone(defaults.styles);persist();renderSettings();lastMarkKey='';requestMark()});
+
+// V4.4.17: retain the camera briefly under the opaque gallery; never reveal an unready preview.
+let galleryWarmTimer417=0,galleryOpening417=false,galleryClosing417=false,galleryVisit417=0;
+function clearGalleryWarm417(){clearTimeout(galleryWarmTimer417);galleryWarmTimer417=0;}
+function holdCameraForGallery417(){
+ clearGalleryWarm417();syncHardware(true);shutterQueued=0;clearTimeout(flashTimer);$('flash').style.opacity='0';
+ if(!ready)return;
+ if(S.torchMode==='on')native('torch',{mode:'off'}).catch(()=>{});
+ const hold=S.powerProfile==='eco'?5:15;
+ galleryWarmTimer417=setTimeout(()=>{if(!$('gallery').hidden&&!galleryClosing417&&ready){sleeping=true;stopCamera();$('idleOverlay').hidden=true;}},1000*Math.min(hold,S.idleSeconds||hold));
+}
+async function waitGalleryPreview417(){
+ const deadline=performance.now()+1800;
+ do{
+  if(!nativeAppActive||document.hidden||!ready)return false;
+  try{const s=await native('cameraHealth');if(s.running&&!s.interrupted&&s.previewing&&s.visible)return true;if(s.interrupted)return false;}catch{}
+  await new Promise(r=>setTimeout(r,50));
+ }while(performance.now()<deadline);
+ return false;
+}
+openAlbumKind=async function(k,latest=false){
+ if(galleryOpening417||galleryClosing417||!$('gallery').hidden)return;
+ if(shotBusy||cameraBusy){toast('相機處理中，請稍後再試');return;}
+ galleryOpening417=true;const visit=++galleryVisit417;
+ try{
+  kind=k;renderedAlbum=null;activeAlbum=null;clearSelection();
+  if(!galleryCacheReady417){await Promise.all([...pendingSaves]);records=newestFirst(await all());galleryCacheReady417=true;}
+  if(visit!==galleryVisit417)return;
+  if(latest&&records.length)activeAlbum=albumKey(records[0]);
+  renderGallery();$('gallery').hidden=false;holdCameraForGallery417();
+  requestAnimationFrame(()=>{if(visit===galleryVisit417&&!$('gallery').hidden&&!galleryClosing417)$('galleryBody').scrollTop=activeAlbum?$('galleryBody').scrollHeight:0;});
+  const before=records.map(r=>r.id+'|'+r.marked).join('\n');
+  await Promise.all([...pendingSaves]);const rev=galleryDataVersion417,rows=newestFirst(await all());
+  if(visit!==galleryVisit417||$('gallery').hidden||galleryClosing417||rev!==galleryDataVersion417)return;
+  const after=rows.map(r=>r.id+'|'+r.marked).join('\n');
+  records=rows;galleryCacheReady417=true;
+  if(before!==after){if(latest&&!activeAlbum&&rows.length)activeAlbum=albumKey(rows[0]);renderGallery();}
+ }catch(e){toast('相簿讀取失敗：'+(e.message||String(e)));}
+ finally{galleryOpening417=false;}
+};
+action('closeGallery',async()=>{
+ if(albumDeleteBusy||galleryClosing417)return;
+ galleryClosing417=true;++galleryVisit417;clearGalleryWarm417();
+ const button=$('closeGallery');button.disabled=true;
+ try{
+  if(!$('settings').hidden){if(ready){sleeping=true;stopCamera();}$('gallery').hidden=true;clearSelection();releaseUrls();return;}
+  if(!nativeAppActive||document.hidden)return;
+  let usable=ready&&await waitGalleryPreview417();
+  if(!usable){
+   if(ready)stopCamera();
+   sleeping=false;dimmed=false;$('idleOverlay').hidden=true;
+   if(!await startCamera()||!await waitGalleryPreview417()){if(ready)stopCamera();toast('相機尚未就緒，請再點一次返回相機');return;}
+  }else if(S.torchMode==='on'){try{await native('torch',{mode:'on'});}catch(e){toast(e.message);}}
+  if(!nativeAppActive||document.hidden)return;
+  sleeping=false;dimmed=false;$('idleOverlay').hidden=true;$('empty').hidden=true;
+  $('gallery').hidden=true;clearSelection();releaseUrls();activity();syncHardware(true);requestMark();
+ }finally{galleryClosing417=false;button.disabled=false;}
+});
+zb.onclick=async()=>{if(dialSuppress){dialSuppress=false;return;}activity();if(sleeping||dimmed){if(!await wakeCamera())return;}if(!ready||cameraBusy||shotBusy)return;queueZoom(1,true);};
+for(const b of document.querySelectorAll('[data-z]'))b.onclick=()=>queueZoom(+b.dataset.z,true);
+
 (async()=>{if(!window.webkit?.messageHandlers?.native){camMessage('請從已安裝的維運相機 V4 App 開啟');$('retry').hidden=true;$('permissionSettings').hidden=true;return;}try{let v=await native('settingsGet');if(v)S=validateSettings(v);}catch(e){console.warn(e);}refreshLatest();orientUpdate();zoomUI();updateTorchUI();updateRatioUI();layoutPreview();if(typeof ResizeObserver!=='undefined')new ResizeObserver(layoutPreview).observe($('camera'));requestMark();await startCamera();})();
 
 
