@@ -1,10 +1,17 @@
-# 維運相機 Pro V4.4.15 Native — 取景流暢度優化
+# 維運相機 Pro V4.4.16 Native — 操作頁與設定重新整理
+
+- 八組設定依序排列，資料備份與其他進階功能預設收合。
+- 站點、內容及工程師選取使用較大按鈕；清空選取置頂，新增與編輯預設收合。
+- 1:1 正方形拍攝，原生閃光燈開關；原本持續補光與自動閃光保留於其他相機功能。
+- 浮水印統一設定可同步字級、顏色和粗體；原個別樣式、照片、收藏與 Bundle ID 保留。
+
+## V4.4.15 流暢度優化（保留）
 
 - 移除電量低於 20% 即強制 15 FPS 的限制。高流暢預覽維持 60 FPS 目標；系統低耗電與 serious 過熱限制 30 FPS，critical 過熱限制 15 FPS。手動省電仍保留原 15 FPS。
 - 只在初始化鏡頭時尋找同預覽尺寸、像素格式、binning、HDR 能力且保留原靜態照片尺寸的 30/60 FPS 相容格式；找不到即保留原格式並使用支援幀率。不中途切鏡或為了 60 FPS 降低照片規格。
 - 設定頁顯示最近設定的鏡頭幀率（非實測送達 FPS）、目前目標及限制原因。既有相機恢復、拍照、浮水印、相簿、設定與 Bundle ID 維持。
 - JavaScript 語法與版本一致性檢查通過；仍需 iOS SDK 編譯及 iPhone 真機測試，不能保證任何環境都達到 60 FPS 或與內建相機完全相同。
-- 更新：GitHub Actions → Build CameraPro IPA → Run workflow → main → CameraPro-V4.4.15-IPA；先備份，使用原 Sideloadly 設定覆蓋安裝，勿刪除舊 App。
+- 更新：GitHub Actions → Build CameraPro IPA → Run workflow → main → CameraPro-V4.4.16-IPA；先備份，使用原 Sideloadly 設定覆蓋安裝，勿刪除舊 App。
 
 # 維運相機 Pro V4.4.14 Native — iPhone 相簿匯入、相機恢復與倍率修正
 
@@ -130,3 +137,4 @@
 - 實際發送 Chromium CDP 多指觸控事件驗證放大後反向縮小、倍率合併及觸控狀態清理，無 JavaScript 頁面錯誤。
 - 對數插值數學測試驗證不超越目標、可反向追蹤並收斂。Node JavaScript 語法、Swift frontend 語法解析、ZIP 完整性通過。
 - 由錄影可觀察取景跳動與省電遮罩；原生 ramp 反覆重設是程式層面的可能因素，不能單憑錄影確定全部原因。尚未使用 iOS SDK 正式編譯或 iPhone 實測，原生變焦及鍵盤保持手感仍需實機驗證。未部署到 GitHub。
+

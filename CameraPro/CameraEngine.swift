@@ -319,7 +319,8 @@ final class CameraEngine: NSObject, AVCapturePhotoCaptureDelegate, AVCaptureSess
                         if let smaller = eligible.min(by: { Int64($0.width)*Int64($0.height) < Int64($1.width)*Int64($1.height) }) { s.maxPhotoDimensions = smaller }
                     }
                 }
-                if torch == "auto", self.output.supportedFlashModes.contains(.auto) { s.flashMode = .auto }
+                if torch == "flash", self.output.supportedFlashModes.contains(.on) { s.flashMode = .on }
+                else if torch == "auto", self.output.supportedFlashModes.contains(.auto) { s.flashMode = .auto }
                 else { s.flashMode = .off }
                 self.pendingID = s.uniqueID; self.output.capturePhoto(with: s, delegate: self)
             }
@@ -364,3 +365,4 @@ final class CameraEngine: NSObject, AVCapturePhotoCaptureDelegate, AVCaptureSess
         }
     }
 }
+
