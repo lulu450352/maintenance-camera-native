@@ -45,6 +45,7 @@ final class CameraEngine: NSObject, AVCapturePhotoCaptureDelegate, AVCaptureSess
             self.queue.async {
                 do {
                     self.stopZoomTracking()
+                    self.hardwareControlActive = false
                     // Reuse the configured input/output on standby wake or repeated start.
                     if self.configured, !self.needsRebuild, self.device != nil, self.input != nil, self.isFront == front, self.isMacro == macro {
                         self.profile = profile
@@ -115,8 +116,8 @@ final class CameraEngine: NSObject, AVCapturePhotoCaptureDelegate, AVCaptureSess
         guard session.supportsControls else { return }
         session.setControlsDelegate(self, queue:queue)
         let m = multiplier
-        let zoomControl = AVCaptureSystemZoomSlider(device:d) { [weak self] factor in
-            guard let self = self, self.hardwareControlActive else { return }
+        let zoomControl = AVCaptureSystemZoomSlider(device:d) { [weak self, weak d] factor in
+            guard let self = self, let d = d, self.hardwareControlActive, self.device === d, self.session.isRunning else { return }
             self.hardwareZoomChanged?(Double(factor)*Double(m))
         }
         let controls: [AVCaptureControl] = [zoomControl]
@@ -166,6 +167,11 @@ final class CameraEngine: NSObject, AVCapturePhotoCaptureDelegate, AVCaptureSess
         let (limit, reason) = previewLimit()
         return ["fps": fps, "requestedFPS": requestedFPS, "limitFPS": limit, "rateReason": reason, "lowBattery": lowBattery]
     }
+    // Read only on the session queue; distinguish actual optical lens from the requested zoom.
+    func lensState() -> [String:Any] {
+        guard let d = device else { return [:] }
+        return ["actualZoom":Double(d.videoZoomFactor*multiplier),"macro":isMacro,"front":isFront]
+    }
     private func applyFrameRateLocked(_ requested: Double) {
         requestedFPS = requested
         guard let d = device else { return }
@@ -190,7 +196,9 @@ final class CameraEngine: NSObject, AVCapturePhotoCaptureDelegate, AVCaptureSess
     } }
     private func info(z: Double) -> [String: Any] {
         guard let d = device else { return [:] }
-        return ["device":d.localizedName, "min":Double(d.minAvailableVideoZoomFactor*multiplier), "max":min(20,Double(d.maxAvailableVideoZoomFactor*multiplier)), "zoom":z, "fps":Int(fps.rounded()), "focus":d.isFocusPointOfInterestSupported, "manual":d.isLockingFocusWithCustomLensPositionSupported, "torch":d.hasTorch]
+        let lower = max(1, d.minAvailableVideoZoomFactor)
+        let upper = max(lower, min(d.maxAvailableVideoZoomFactor, d.activeFormat.videoMaxZoomFactor, 20/multiplier))
+        return ["device":d.localizedName, "front":isFront, "macro":isMacro, "min":Double(lower*multiplier), "max":Double(upper*multiplier), "zoom":z, "fps":Int(fps.rounded()), "focus":d.isFocusPointOfInterestSupported, "manual":d.isLockingFocusWithCustomLensPositionSupported, "torch":d.hasTorch]
     }
     // One native target and one session-queue clock. Never retarget a hardware ramp
     // for each WebKit touch sample; that continually changes the ramp velocity.
@@ -249,7 +257,7 @@ final class CameraEngine: NSObject, AVCapturePhotoCaptureDelegate, AVCaptureSess
         }
         return Double(target*multiplier)
     }
-    func zoom(_ value: Double, discrete: Bool = false, done: @escaping (Result<Double,Error>) -> Void) { queue.async { do { done(.success(try self.setZoomLocked(value, animated: true, discrete: discrete))) } catch { done(.failure(error)) } } }
+    func zoom(_ value: Double, discrete: Bool = false, immediate: Bool = false, done: @escaping (Result<Double,Error>) -> Void) { queue.async { do { guard self.session.isRunning else { throw CameraFailure(message:"相機未啟動") }; done(.success(try self.setZoomLocked(value, animated: !immediate, discrete: discrete))) } catch { done(.failure(error)) } } }
     private func torchLocked(_ mode: String) throws {
         torchMode = mode
         guard let d = device, d.hasTorch else { return }

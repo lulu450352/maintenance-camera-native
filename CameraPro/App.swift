@@ -190,7 +190,7 @@ final class CameraController: UIViewController, WKScriptMessageHandlerWithReply,
         case "cameraHealth":
             engine.queue.async {
                 let running=self.engine.session.isRunning, interrupted=self.engine.session.isInterrupted
-                let rateInfo = self.engine.previewRateInfo()
+                let rateInfo = self.engine.previewRateInfo().merging(self.engine.lensState()) { _, lens in lens }
                 DispatchQueue.main.async {
                     let layer=self.engine.preview
                     var state = rateInfo
@@ -225,7 +225,7 @@ final class CameraController: UIViewController, WKScriptMessageHandlerWithReply,
             }
         case "clearImports":importProviders.removeAll();ok(true)
         case "stop":engine.preview.isHidden=true;hardware?.isEnabled=false;engine.stop();ok(true)
-        case "zoom":engine.zoom(number("value",1),discrete:b["discrete"] as? Bool ?? false){finish($0)}
+        case "zoom":engine.zoom(number("value",1),discrete:b["discrete"] as? Bool ?? false,immediate:b["immediate"] as? Bool ?? false){finish($0)}
         case "torch":engine.torch(b["mode"] as? String ?? "off"){e in if let e=e{fail(e)}else{ok(true)}}
         case "focus":let p=CGPoint(x:number("x")-layoutRect.minX,y:number("y")-layoutRect.minY);let sensor=engine.preview.captureDevicePointConverted(fromLayerPoint:p);engine.focus(sensor,lock:b["lock"] as? Bool ?? false){finish($0)}
         case "fps":engine.frameRate(number("value",30)){ok($0)}
