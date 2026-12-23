@@ -1,3 +1,12 @@
+# 維運相機 Pro V4.4.20 Native — iOS Scene Lifecycle 啟動修復
+
+- 修復 iOS 27.2.1 啟動時 UIKit 的 NoSceneLifecycleAdoption SIGTRAP。
+- 改用 UIWindowScene、SceneDelegate 與單視窗 Scene Manifest；相機前景/背景通知由 scene 生命週期接手。
+- 保留原 Bundle ID、設定鍵、相簿及相機功能，不變更儲存格式。
+- 建置時檢查版本 4.4.20 (35)、Scene Manifest、IPA 結構。
+- Bitrise 舊流程仍可取得 CameraPro-v4.4.19.ipa 相容檔名；其內部版本為 4.4.20。新流程請使用 CameraPro-v4.4.20.ipa。
+- 使用原 Sideloadly 帳號及原簽署設定覆蓋安裝；不要刪除原 App。尚須真機驗證。
+
 # 維運相機 Pro V4.4.19 Native — 時間防呆及編譯修復
 
 - App 冷啟動及從背景重新開啟，一律恢復現在時間（自動），清空舊的自訂時間及尚未完成的選擇器。

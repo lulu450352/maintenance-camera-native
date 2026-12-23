@@ -9,11 +9,36 @@ import ImageIO
 
 @main
 final class AppDelegate: UIResponder, UIApplicationDelegate {
+    func application(_ application: UIApplication, configurationForConnecting connectingSceneSession: UISceneSession, options: UIScene.ConnectionOptions) -> UISceneConfiguration {
+        let configuration = UISceneConfiguration(name: "Camera Scene", sessionRole: connectingSceneSession.role)
+        configuration.sceneClass = UIWindowScene.self
+        configuration.delegateClass = SceneDelegate.self
+        return configuration
+    }
+}
+
+final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     var window: UIWindow?
-    func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
-        let window = UIWindow(frame: UIScreen.main.bounds)
-        window.rootViewController = CameraController(); window.makeKeyAndVisible(); self.window = window
-        return true
+
+    func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
+        guard let windowScene = scene as? UIWindowScene else { return }
+        let window = UIWindow(windowScene: windowScene)
+        window.rootViewController = CameraController()
+        self.window = window
+        window.makeKeyAndVisible()
+    }
+
+    func sceneDidBecomeActive(_ scene: UIScene) {
+        (window?.rootViewController as? CameraController)?.foreground()
+    }
+
+    func sceneDidEnterBackground(_ scene: UIScene) {
+        (window?.rootViewController as? CameraController)?.background()
+    }
+
+    func sceneDidDisconnect(_ scene: UIScene) {
+        (window?.rootViewController as? CameraController)?.background()
+        window = nil
     }
 }
 
@@ -81,8 +106,6 @@ final class CameraController: UIViewController, WKScriptMessageHandlerWithReply,
         observers.append(nc.addObserver(forName:UIDevice.batteryLevelDidChangeNotification,object:nil,queue:.main){[weak self] _ in self?.updateBattery()})
         observers.append(nc.addObserver(forName:UIDevice.batteryStateDidChangeNotification,object:nil,queue:.main){[weak self] _ in self?.updateBattery()})
         observers.append(nc.addObserver(forName:UIDevice.orientationDidChangeNotification,object:nil,queue:.main){[weak self] _ in self?.syncOrientation()})
-        observers.append(nc.addObserver(forName:UIApplication.didEnterBackgroundNotification,object:nil,queue:.main){[weak self] _ in self?.background()})
-        observers.append(nc.addObserver(forName:UIApplication.didBecomeActiveNotification,object:nil,queue:.main){[weak self] _ in self?.foreground()})
         observers.append(nc.addObserver(forName:AVCaptureSession.wasInterruptedNotification,object:engine.session,queue:.main){[weak self] _ in
             guard let self=self else{return};self.engine.preview.isHidden=true;self.hardware?.isEnabled=false;self.js("window.nativeCameraInterrupted?.()")
         })
@@ -116,8 +139,8 @@ final class CameraController: UIViewController, WKScriptMessageHandlerWithReply,
     }
 
     private func updateBattery() { let d=UIDevice.current; engine.setLowBattery(d.batteryLevel >= 0 && d.batteryLevel <= 0.20 && d.batteryState != .charging && d.batteryState != .full) }
-    private func background() { engine.preview.isHidden=true;hardware?.isEnabled=false;engine.stop();js("window.nativeBackground?.()") }
-    private func foreground() { if loaded { updatePreviewFrame();js("window.nativeForeground?.()") } }
+    fileprivate func background() { engine.preview.isHidden=true;hardware?.isEnabled=false;engine.stop();js("window.nativeBackground?.()") }
+    fileprivate func foreground() { if loaded { updatePreviewFrame();js("window.nativeForeground?.()") } }
     private func js(_ code:String) { DispatchQueue.main.async { [weak self] in self?.web?.evaluateJavaScript(code,completionHandler:nil) } }
     // Suppress link/image previews while preserving text input and custom gestures.
     func webView(_ webView: WKWebView, contextMenuConfigurationForElement elementInfo: WKContextMenuElementInfo, completionHandler: @escaping (UIContextMenuConfiguration?) -> Void) {
