@@ -47,7 +47,7 @@ final class CameraEngine: NSObject, AVCapturePhotoCaptureDelegate, AVCaptureSess
                     self.stopZoomTracking()
                     self.hardwareControlActive = false
                     // Reuse the configured input/output on standby wake or repeated start.
-                    if self.configured, !self.needsRebuild, self.device != nil, self.input != nil, self.isFront == front, self.isMacro == macro {
+                    if self.configured, !self.needsRebuild, self.device != nil, self.input != nil, self.isFront == front, !self.isMacro {
                         self.profile = profile
                         self.applyFrameRateLocked(profile == "eco" ? 15 : previewFPS)
                         if !self.session.isRunning { self.session.startRunning() }
@@ -67,13 +67,16 @@ final class CameraEngine: NSObject, AVCapturePhotoCaptureDelegate, AVCaptureSess
                             self.session.addOutput(self.output); self.configured = true
                         }
                         let position: AVCaptureDevice.Position = front ? .front : .back
-                        let candidates: [AVCaptureDevice.DeviceType] = front ? [.builtInTrueDepthCamera, .builtInWideAngleCamera] : macro ? [.builtInUltraWideCamera] : [.builtInWideAngleCamera]
-                        guard let d = candidates.compactMap({ AVCaptureDevice.default($0, for: .video, position: position) }).first else { throw CameraFailure(message: macro ? "此裝置沒有可用的超廣角鏡頭，請選擇主鏡頭" : "找不到相機") }
+                        let candidates: [AVCaptureDevice.DeviceType] = front ? [.builtInTrueDepthCamera, .builtInWideAngleCamera] : [.builtInTripleCamera, .builtInDualWideCamera, .builtInWideAngleCamera]
+                        guard let d = candidates.compactMap({ AVCaptureDevice.default($0, for: .video, position: position) }).first else { throw CameraFailure(message: "找不到相機") }
                         let i = try AVCaptureDeviceInput(device: d)
                         guard self.session.canAddInput(i) else { throw CameraFailure(message: "無法使用選擇的鏡頭") }
-                        self.session.addInput(i); if self.session.canSetSessionPreset(.photo) { self.session.sessionPreset = .photo }; self.input = i; self.device = d; self.fps = 0; self.isFront = front; self.profile = profile; self.isMacro = macro
+                        self.session.addInput(i); if self.session.canSetSessionPreset(.photo) { self.session.sessionPreset = .photo }; self.input = i; self.device = d; self.fps = 0; self.isFront = front; self.profile = profile; self.isMacro = false
                         // Explicit physical lenses: main and front use their native 1x; ultra-wide starts at 0.5x.
-                        self.multiplier = (!front && d.deviceType == .builtInUltraWideCamera) ? 0.5 : 1
+                        // Use one virtual capture input; its first switch-over corresponds to the wide lens.
+                        let hasUltra = !front && d.constituentDevices.contains { $0.deviceType == .builtInUltraWideCamera }
+                        let wideFactor = d.virtualDeviceSwitchOverVideoZoomFactors.first?.doubleValue ?? 1
+                        self.multiplier = hasUltra && wideFactor > 1 ? CGFloat(1 / wideFactor) : 1
                         self.output.maxPhotoQualityPrioritization = .quality
                         try d.lockForConfiguration()
                         // Select a 60-fps-capable equivalent only during initial input setup.
@@ -103,7 +106,7 @@ final class CameraEngine: NSObject, AVCapturePhotoCaptureDelegate, AVCaptureSess
                     let z = try self.setZoomLocked(zoom)
                     try self.torchLocked(torch)
                     completion(.success(self.info(z: z)))
-                } catch { if self.session.isRunning { self.session.stopRunning() }; completion(.failure(error)) }
+                } catch { self.needsRebuild = true; if self.session.isRunning { self.session.stopRunning() }; completion(.failure(error)) }
             }
         }
         switch AVCaptureDevice.authorizationStatus(for: .video) {
@@ -159,7 +162,7 @@ final class CameraEngine: NSObject, AVCapturePhotoCaptureDelegate, AVCaptureSess
         if thermal == .critical { return (15, "嚴重過熱保護") }
         if thermal == .serious { return (30, "過熱保護") }
         if ProcessInfo.processInfo.isLowPowerModeEnabled { return (30, "系統低耗電模式") }
-        if isMacro { return (30, "超廣角穩定預覽") }
+        if multiplier < 1 { return (30, "多鏡頭穩定預覽") }
         return (60, "")
     }
     // Read on the session queue. This is the configured rate, not a measured delivered FPS.

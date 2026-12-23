@@ -251,7 +251,7 @@ html,body,#app,#camera,#liveFrame{background:transparent!important}#liveFrame #v
 <section id="camera" aria-label="相機"><div id="liveFrame"><video id="video" autoplay muted playsinline></video></div><canvas id="preview"></canvas><div id="focusBox" hidden aria-hidden="true"><span id="focusLabel"></span></div><div id="empty" hidden role="alert"><p id="cameraMessage"></p><button id="retry">重試</button><button id="permissionSettings" class="quiet">開啟 iPhone 設定</button><button id="importFallback" hidden>匯入照片</button></div><div id="controls"><div id="topTools"><button id="gear" aria-label="設定" title="設定">⚙</button><button id="quickCloseup" hidden aria-label="系統相機微距鏡頭" title="系統相機微距鏡頭">⌖</button></div><button id="latestMarked" aria-label="開啟浮水印相簿" title="浮水印相簿"><img id="latestMarkedImage" alt="" hidden><svg id="latestMarkedEmpty" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8" cy="8" r="1.5"/><path d="m4 17 5-5 4 4 3-3 5 5"/></svg></button><button id="zoomReset" type="button" aria-label="目前倍率 1x，點一下恢復 1x" title="恢復 1x"><span id="zoomResetText">1x</span></button><div id="bottom"><div id="zoomPresets"><button data-z="0.5">0.5×</button><button data-z="1">1×</button><button data-z="2">2×</button><button data-z="5">5×</button><button data-z="10">10×</button></div><div class="zoomrow"><span id="zoomLabel">1.0×</span><input id="zoom" type="range" min="1" max="20" step="0.01" value="1" aria-label="縮放倍率"></div><button id="shutter" aria-label="拍照" disabled><span></span></button></div></div><div id="zoomDial" hidden><b id="dialValue">1×</b><input id="dialRange" type="range" min="1" max="20" step="0.01" aria-label="精細倍率"><button id="dialClose">完成</button></div><div id="badge" hidden></div><button id="idleOverlay" hidden><span>◉</span><strong id="idleText">省電待機 · 點一下恢復</strong></button><div id="flash"></div></section>
 <aside id="settings" hidden><header><div><b>相機設定</b></div><button id="closeSettings">完成 ✓</button></header><div id="settingsScroll">
 <section class="settingsGroup" id="settingQuick"><h2>快速功能</h2><div class="settingsGrid three"><button id="importPhoto">本機匯入</button><button id="switchCam" aria-label="切換前後鏡頭">鏡頭：後置</button><button id="flashToggle" type="button" aria-label="切換拍攝閃光燈" aria-pressed="false">閃光燈：關閉</button></div>
-<details class="secondaryFold"><summary>其他相機功能</summary><div class="settingsGrid two"><button id="openMarked">相簿</button><button id="workModeSettings">作業站點</button><button id="nativeCapture" hidden>系統相機拍照備用</button><button id="orientation" hidden>原生旋轉感應</button></div><label class="line">拍照自動存入 iPhone 照片<input type="checkbox" id="autoSaveNative" checked></label><label class="line">同時儲存無浮水印原圖<input type="checkbox" id="saveOriginalNative"></label><label class="line">本次使用超廣角 0.5×（返回相機預設主鏡頭 1×）<input type="checkbox" id="macroNative"></label><h3>其他補光模式</h3><div class="torchModes" role="group" aria-label="補光模式"><button data-torch="auto">自動閃光</button><button data-torch="on">持續補光</button><button data-torch="off">關閉</button></div><p id="torchStatus" hidden class="hint" role="status"></p><h3>對焦</h3><button id="refocusCenter" type="button">中央重新對焦</button><button id="closeupNative" hidden type="button">使用系統相機</button><label id="manualFocusRow" hidden>手動焦距<input id="manualFocus" type="range"></label><button id="autoFocusReset" hidden>恢復自動對焦</button><p id="focusStatus" hidden class="hint" role="status"></p><p id="cameraInfo" hidden class="hint"></p><p id="nativeStatus" hidden class="hint"></p></details></section>
+<details class="secondaryFold"><summary>其他相機功能</summary><div class="settingsGrid two"><button id="openMarked">相簿</button><button id="workModeSettings">作業站點</button><button id="nativeCapture" hidden>系統相機拍照備用</button><button id="orientation" hidden>原生旋轉感應</button></div><label class="line">拍照自動存入 iPhone 照片<input type="checkbox" id="autoSaveNative" checked></label><label class="line">同時儲存無浮水印原圖<input type="checkbox" id="saveOriginalNative"></label><label class="line">超廣角由縮放控制自動切換<input type="checkbox" id="macroNative"></label><h3>其他補光模式</h3><div class="torchModes" role="group" aria-label="補光模式"><button data-torch="auto">自動閃光</button><button data-torch="on">持續補光</button><button data-torch="off">關閉</button></div><p id="torchStatus" hidden class="hint" role="status"></p><h3>對焦</h3><button id="refocusCenter" type="button">中央重新對焦</button><button id="closeupNative" hidden type="button">使用系統相機</button><label id="manualFocusRow" hidden>手動焦距<input id="manualFocus" type="range"></label><button id="autoFocusReset" hidden>恢復自動對焦</button><p id="focusStatus" hidden class="hint" role="status"></p><p id="cameraInfo" hidden class="hint"></p><p id="nativeStatus" hidden class="hint"></p></details></section>
 <section class="settingsGroup" id="settingRatio"><h2>拍攝比例</h2><div class="ratioModes" role="group" aria-label="拍攝比例"><button type="button" data-ratio="4:3">4:3</button><button type="button" data-ratio="16:9">16:9</button><button type="button" data-ratio="1:1">1:1</button></div></section>
 <section class="settingsGroup" id="settingFeedback"><h2>拍照回饋</h2><div class="settingsGrid three" role="group" aria-label="快門震動"><button data-haptic="heavy">大</button><button data-haptic="medium">中</button><button data-haptic="light">小</button></div><select id="shutterHaptic" hidden aria-label="快門震動"><option value="off">關閉</option><option value="light">小</option><option value="medium">中</option><option value="heavy">大</option></select></section>
 <section class="settingsGroup" id="settingPower"><h2>省電模式</h2><div class="settingsGrid three" role="group" aria-label="相機品質"><button data-power="detail">高畫質</button><button data-power="balanced">平衡</button><button data-power="eco">省電</button></div><select id="powerProfile" hidden aria-label="相機品質"><option value="eco">省電</option><option value="balanced">平衡</option><option value="detail">高畫質</option></select><h3>閒置時間</h3><div class="settingsGrid idleGrid" role="group" aria-label="閒置時間"><button data-idle="15">15 秒</button><button data-idle="30">30 秒</button><button data-idle="60">60 秒</button><button data-idle="120">120 秒</button><button data-idle="0">關閉閒置</button></div><select id="idleSeconds" hidden aria-label="閒置時間"><option value="15">15 秒</option><option value="30">30 秒</option><option value="60">60 秒</option><option value="120">120 秒</option><option value="0">關閉閒置</option></select><details class="secondaryFold"><summary>進階省電與回饋</summary><p id="powerStatus" role="status"></p><label class="line">高流暢預覽<input id="smoothPreview" type="checkbox" checked></label><label class="line">選取照片震動<input id="selectionHaptic" type="checkbox" checked></label><button id="sleepNow">立即省電待機</button><button id="hapticOff" type="button">關閉拍照震動</button></details></section>
@@ -666,10 +666,10 @@ updateLiveZoom=function(){};
 actualOpticalZoom=()=>zoom;digitalZoom=()=>1;
 zoomUI=function(){let z=Number(zoom.toFixed(1))+'x';if($('zoomResetText').textContent!==z){$('zoomResetText').textContent=z;$('zoomReset').setAttribute('aria-label','目前倍率 '+z+'，點一下恢復 1x');$('zoomLabel').textContent=z;}$('zoom').value=zoom;};
 stopCamera=function(){cancelMarkAnimation();markPose=null;focusDetailNext=false;manualDetail=false;cameraEpoch++;zoomDesired=null;ready=false;syncHardware(true);native('stop').catch(()=>{});resetFocusUI();lastDisplay=null;lastBounds=null;ctx.clearRect(0,0,preview.width,preview.height);lastMarkKey='';updateNativeStatus();};
-startCamera=async function(){if(cameraBusy||!nativeAppActive)return false;focusDetailNext=false;manualDetail=false;cameraBusy=true;ready=false;zoomDesired=null;syncHardware(true);let epoch=++cameraEpoch;$('empty').hidden=true;$('shutter').disabled=true;try{geometryKey='';nativeRect='';layoutPreview();zoom=normalizeZoom4414(zoom,front,!!sessionMacro418);const result=await native('start',{front,macro:!!sessionMacro418,profile:S.powerProfile,zoom,torch:S.torchMode,fps:stablePreviewRate()});if(epoch!==cameraEpoch||sleeping){await native('stop');return false;}if(result.macro!==!!(sessionMacro418&&!front)||result.front!==front)throw Error('鏡頭狀態不一致，請重試');nativeCaps=result;zoom=normalizeZoom4414(result.zoom,front,!!sessionMacro418);confirmedZoom418=zoom;ready=true;previewStarted4414=Date.now();lastRate=stablePreviewRate();syncHardware(true);zoomUI();updateTorchUI();updateNativeStatus();$('empty').hidden=true;$('shutter').disabled=false;activity();layoutPreview();requestMark();return true;}catch(e){ready=false;syncHardware(true);if(epoch===cameraEpoch){native('stop').catch(()=>{});camMessage('相機無法啟動：'+e.message);}return false;}finally{cameraBusy=false;}};
+startCamera=async function(){if(cameraBusy||!nativeAppActive)return false;focusDetailNext=false;manualDetail=false;cameraBusy=true;ready=false;zoomDesired=null;syncHardware(true);let epoch=++cameraEpoch;$('empty').hidden=true;$('shutter').disabled=true;try{await syncPreview421(false);zoom=normalizeZoom4414(zoom,front,!!sessionMacro418);const result=await native('start',{front,macro:!!sessionMacro418,profile:S.powerProfile,zoom,torch:S.torchMode,fps:stablePreviewRate()});if(epoch!==cameraEpoch||sleeping||!nativeAppActive){return false;}if(result.front!==front)throw Error('鏡頭狀態不一致，請重試');nativeCaps=result;zoom=normalizeZoom4414(result.zoom,front,!!sessionMacro418);confirmedZoom418=zoom;await syncPreview421(true);if(epoch!==cameraEpoch||sleeping||!nativeAppActive)return false;ready=true;previewStarted4414=Date.now();lastRate=stablePreviewRate();syncHardware(true);zoomUI();updateTorchUI();updateNativeStatus();$('empty').hidden=true;$('shutter').disabled=false;activity();layoutPreview();requestMark();return true;}catch(e){ready=false;syncHardware(true);if(epoch===cameraEpoch){native('stop').catch(()=>{});camMessage('相機無法啟動：'+e.message);}return false;}finally{cameraBusy=false;}};
 let nativeZoomFrame=0,lastZoomSent=0,zoomDiscrete417=false;
-function normalizeZoom4414(v,front,macro){const base=front||!macro?1:.5;return Math.max(base,Number.isFinite(v)&&v>0?v:1);}
-function clampNativeZoom(n){const base=front||!sessionMacro418?1:.5;const lo=Math.max(base,Number(nativeCaps.min)||base);return Math.max(lo,Math.min(Number(nativeCaps.max)||20,n));}
+function normalizeZoom4414(v,front,macro){const base=front?1:.5;return Math.max(base,Number.isFinite(v)&&v>0?v:1);}
+function clampNativeZoom(n){const base=front?1:.5;const lo=Math.max(base,Number(nativeCaps.min)||base);return Math.max(lo,Math.min(Number(nativeCaps.max)||20,n));}
 // Coalesce touch samples. Only one native request at a time; never repaint an older reply.
 setZoom=async function(n){queueZoom(n);};
 function pumpNativeZoom(){if(nativeZoomFrame||zoomWorking||zoomDesired===null)return;nativeZoomFrame=requestAnimationFrame(async t=>{nativeZoomFrame=0;if(zoomWorking||zoomDesired===null)return;if(t-lastZoomSent<32){pumpNativeZoom();return;}if(!ready||cameraBusy||shotBusy||!canShoot()){zoomDesired=null;return;}let target=zoomDesired,discrete=zoomDiscrete417;zoomDesired=null;zoomDiscrete417=false;const epoch=cameraEpoch;lastZoomSent=t;zoomWorking=true;try{const z=await native('zoom',{value:target,discrete});if(epoch===cameraEpoch&&Number.isFinite(z)){confirmedZoom418=z;if(zoomDesired===null&&Math.abs(zoom-target)<0.0005){zoom=z;zoomUI();}}}catch(e){if(epoch===cameraEpoch&&zoomDesired===null){zoom=confirmedZoom418;zoomUI();toast('變焦未完成，請重試');}console.warn(e);}finally{zoomWorking=false;pumpNativeZoom();}});}
@@ -682,7 +682,7 @@ for(let b of document.querySelectorAll('[data-torch]'))b.onclick=async()=>{S.tor
 change('autoSaveNative',()=>{S.autoSaveNative=$('autoSaveNative').checked;persist();if(S.autoSaveNative)native('photosPermission').catch(e=>toast(e.message));});
 change('saveOriginalNative',()=>{S.saveOriginalNative=$('saveOriginalNative').checked;persist();});
 async function changeMacro(){if(cameraBusy||shotBusy)return;if(front){$('macroNative').checked=!!sessionMacro418;toast('請先切回後置鏡頭');return;}const previous=sessionMacro418;sessionMacro418=$('macroNative').checked;zoom=sessionMacro418?.5:1;if(sleeping){sleeping=false;$('idleOverlay').hidden=true;}if(!await startCamera()){sessionMacro418=previous;zoom=1;await startCamera();}persist();renderSettings();}
-change('macroNative',changeMacro);action('quickCloseup',()=>{$('macroNative').checked=!sessionMacro418;changeMacro();});$('quickCloseup').hidden=true; $('quickCloseup').disabled=true;
+change('macroNative',changeMacro);action('quickCloseup',()=>{$('macroNative').checked=!sessionMacro418;changeMacro();});$('quickCloseup').hidden=true; $('quickCloseup').disabled=true;$('macroNative').closest('label').hidden=true;
 // Local daily work list; one tap applies station and work type, no cloud.
 function todayPlan(){return S.workPlan;}
 function useWorkItem(item){if(!item)return;S.station=item.station;if(!S.tasks.includes(item.task))S.tasks.push(item.task);S.selectedTasks=[item.task];persist();closeQuick();if(!$('settings').hidden)showSettings(false);else if(sleeping)wakeCamera();}
@@ -703,7 +703,7 @@ wakeCamera=async function(preserveLens=false){
  waking=true;sleeping=false;dimmed=false;lastActivity=Date.now();$('idleOverlay').classList.remove('dim');$('idleOverlay').hidden=true;$('flash').style.opacity='0';
  try{if(cameraBusy){for(let i=0;i<50&&cameraBusy;i++)await new Promise(r=>setTimeout(r,100));}
  if(!nativeAppActive||cameraBusy||!canShoot())return false;
- if(!ready){if(!preserveLens)defaultLens418();else zoom=front||!sessionMacro418?1:.5;zoomUI();if(!await startCamera())return false;}
+ if(!ready){if(!preserveLens)defaultLens418();else zoom=clampNativeZoom(zoom);zoomUI();if(!await startCamera())return false;}
  activity();return true;}finally{waking=false;}
 };
 // A custom timestamp is session-only. Cancel any unfinished picker when leaving the app.
@@ -843,7 +843,7 @@ preview.onpointerup=e=>{clearTimeout(focusHold);pu440(e)};preview.onpointercance
 
 // Explicit lens selection only; never rebuild due to a power profile change.
 const set440=showSettings;let pendingManual=null,pendingCenter=false;
-showSettings=function(open){if(open){if(shotBusy||cameraBusy||shutterRunning||galleryOpening417||galleryClosing417)return;if(ready){stopCamera();sleeping=true;}set440(true);$('idleOverlay').hidden=true;lastMarkKey='';requestMark();}else{set440(false);if($('gallery').hidden&&$('quick').hidden&&nativeAppActive&&!ready){wakeCamera(true).then(async ok=>{if(ok&&pendingManual!==null){try{await native('manualFocus',{value:pendingManual});manualDetail=true;}catch{}pendingManual=null;}else if(ok&&pendingCenter){const b=$('preview').getBoundingClientRect();await tapFocus(b.left+b.width/2,b.top+b.height/2);}pendingCenter=false;})}}};
+showSettings=function(open){if(open){if(shotBusy||cameraBusy||shutterRunning||galleryOpening417||galleryClosing417)return;set440(true);$('idleOverlay').hidden=true;lastMarkKey='';requestMark();}else{set440(false);if($('gallery').hidden&&$('quick').hidden&&nativeAppActive){resumePreview421().then(async ok=>{if(ok&&pendingManual!==null){try{await native('manualFocus',{value:pendingManual});manualDetail=true;}catch{}pendingManual=null;}else if(ok&&pendingCenter){const b=$('preview').getBoundingClientRect();await tapFocus(b.left+b.width/2,b.top+b.height/2);}pendingCenter=false;})}}};
 action('switchCam',()=>{if(shotBusy||cameraBusy)return;front=!front;defaultLens418();$('switchCam').textContent=front?'鏡頭：前置':'鏡頭：後置';if(!$('settings').hidden)return;sleeping=false;startCamera();});
 change('macroNative',()=>{if(front||cameraBusy||shotBusy){$('macroNative').checked=sessionMacro418;if(front)toast('請先切回後置鏡頭');return;}sessionMacro418=$('macroNative').checked;zoom=sessionMacro418?.5:1;confirmedZoom418=zoom;zoomUI();if($('settings').hidden){sleeping=false;startCamera();}});
 action('refocusCenter',()=>{if(!ready){pendingCenter=true;pendingManual=null;toast('返回相機後對焦');return;}const b=$('preview').getBoundingClientRect();tapFocus(b.left+b.width/2,b.top+b.height/2)});
@@ -1156,7 +1156,7 @@ storageInfo=async()=>{try{const [used,free]=await Promise.all([native('storageSi
    if(recoveryBusy4414||!canShoot()||sleeping||cameraBusy||shotBusy||waking)return;
    if(recoveryCount4414>=2){recoveryCount4414=0;healthFailures4414=0;stopCamera();camMessage('相機預覽中斷，點擊重試即可重新連線');return;}
    recoveryBusy4414=true;recoveryCount4414++;recoveryAt4414=Date.now();healthFailures4414=0;
-   try{stopCamera();sleeping=false;await wakeCamera();}finally{recoveryBusy4414=false;}
+   try{stopCamera();await native('previewRebuild');sleeping=false;await wakeCamera(true);}catch(e){camMessage('相機重新連線失敗，請點擊重試');}finally{recoveryBusy4414=false;}
  }
  async function cameraWatch4414(){
    if(!canShoot()||sleeping||cameraBusy||shotBusy||waking||recoveryBusy4414||healthBusy4414)return;
@@ -1164,7 +1164,7 @@ storageInfo=async()=>{try{const [used,free]=await Promise.all([native('storageSi
    if(!ready&&!$('empty').hidden&&recoveryCount4414===0)return;
    healthBusy4414=true;const epoch=cameraEpoch;
    try{
-     const state=await native('cameraHealth');
+     await native('previewResume');const state=await native('cameraHealth');
      if(epoch!==cameraEpoch||!canShoot()||sleeping||cameraBusy||shotBusy)return;
      if(Number.isFinite(state.fps)){nativeCaps.fps=state.fps;nativeCaps.rateReason=state.rateReason||'';nativeCaps.limitFPS=state.limitFPS;}
      if(state.interrupted){healthFailures4414=0;return;}
@@ -1265,7 +1265,7 @@ async function waitGalleryPreview417(){
  const deadline=performance.now()+1800;
  do{
   if(!nativeAppActive||document.hidden||!ready)return false;
-  try{const s=await native('cameraHealth');if(s.interrupted)return false;if(s.running&&s.previewing&&s.visible){if(s.macro!==false||s.front!==front||!Number.isFinite(s.actualZoom)||Math.abs(s.actualZoom-1)>.015)return false;return true;}}catch{}
+  try{const s=await native('cameraHealth');if(s.interrupted)return false;if(s.running&&s.previewing&&s.visible){if(s.front!==front||!Number.isFinite(s.actualZoom)||Math.abs(s.actualZoom-1)>.015)return false;return true;}}catch{}
   await new Promise(r=>setTimeout(r,50));
  }while(performance.now()<deadline);
  return false;
@@ -1297,22 +1297,55 @@ action('closeGallery',async()=>{
  try{
   if(!$('settings').hidden){if(ready){sleeping=true;stopCamera();}defaultLens418();$('gallery').hidden=true;clearSelection();releaseUrls();return;}
   if(!nativeAppActive||document.hidden)return;
-  const needsReset=sessionMacro418||nativeCaps.macro===true||Math.abs(zoom-1)>0.0005||Math.abs(confirmedZoom418-1)>0.0005||zoomWorking||zoomDesired!==null;
+  const needsReset=Math.abs(zoom-1)>0.0005||Math.abs(confirmedZoom418-1)>0.0005||zoomWorking||zoomDesired!==null;
   defaultLens418();
-  let usable=ready&&!needsReset&&await waitGalleryPreview417();
+  await syncPreview421(true);let usable=ready&&!needsReset&&await waitGalleryPreview417();
   if(!usable){
    sleeping=false;dimmed=false;$('idleOverlay').hidden=true;
    // Native start reuses the existing session for the same physical lens; reconfigure only if necessary.
-   if(!await startCamera()||!await waitGalleryPreview417()){stopCamera();toast('相機尚未就緒，請再點一次返回相機');return;}
+   if(!await startCamera()||!await waitGalleryPreview417()){await native('previewRebuild').catch(()=>{});if(!await startCamera()||!await waitGalleryPreview417()){stopCamera();toast('相機尚未就緒，請再點一次返回相機');return;}}
   }else if(S.torchMode==='on'){try{await native('torch',{mode:'on'});}catch(e){toast(e.message);}}
   if(!nativeAppActive||document.hidden)return;
   sleeping=false;dimmed=false;$('idleOverlay').hidden=true;$('empty').hidden=true;
   $('gallery').hidden=true;clearSelection();releaseUrls();activity();syncHardware(true);requestMark();
  }finally{galleryClosing417=false;button.disabled=false;syncHardware(true);if(!$('gallery').hidden&&ready)holdCameraForGallery417();}
 });
-zb.onclick=async()=>{if(dialSuppress){dialSuppress=false;return;}activity();if(sleeping||dimmed){if(!await wakeCamera())return;}if(!ready||cameraBusy||shotBusy||!canShoot())return;if(sessionMacro418){defaultLens418();sleeping=false;await startCamera();}else queueZoom(1,true);};
+zb.onclick=async()=>{if(dialSuppress){dialSuppress=false;return;}activity();if(sleeping||dimmed){if(!await wakeCamera())return;}if(!ready||cameraBusy||shotBusy||!canShoot())return;queueZoom(1,true);};
 for(const b of document.querySelectorAll('[data-z]'))b.onclick=()=>queueZoom(+b.dataset.z,true);
 
+// V4.4.21: geometry is acknowledged before native preview is revealed.
+async function syncPreview421(reveal=true){
+  geometryKey='';nativeRect='';layoutPreview();
+  const b=$('liveFrame').getBoundingClientRect();
+  if(b.width>2&&b.height>2)await native('rect',{x:b.x,y:b.y,w:b.width,h:b.height});
+  if(reveal)await native('previewResume');
+}
+let resumeJob421=null;
+async function resumePreview421(){
+  if(!canShoot()||sleeping&&!$('idleOverlay').hidden)return false;
+  if(resumeJob421)return resumeJob421;
+  resumeJob421=(async()=>{
+    clearTimeout(flashTimer);$('flash').style.opacity='0';$('controls').style.opacity='';
+    for(let i=0;i<50&&(cameraBusy||waking);i++)await new Promise(r=>setTimeout(r,100));
+    if(!canShoot()||cameraBusy||waking)return false;
+    sleeping=false;dimmed=false;$('idleOverlay').hidden=true;
+    await syncPreview421(true);
+    if(!ready&&!await wakeCamera(true))return false;
+    lastMarkKey='';requestMark();activity();
+    return true;
+  })().catch(e=>{console.warn(e);if(canShoot())camMessage('相機預覽尚未恢復，請點擊重試');return false;}).finally(()=>{resumeJob421=null;});
+  return resumeJob421;
+}
+let panelWasOpen421=!canShoot();
+const panelObserver421=new MutationObserver(()=>{
+  const open=!canShoot();
+  if(panelWasOpen421&&!open)requestAnimationFrame(()=>{if(canShoot())resumePreview421();});
+  panelWasOpen421=open;
+});
+for(const id of shutterPanels)panelObserver421.observe($(id),{attributes:true,attributeFilter:['hidden']});
+const previousForeground421=window.nativeForeground;
+window.nativeForeground=()=>{previousForeground421();if(canShoot())resumePreview421();};
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&canShoot())resumePreview421();});
 (async()=>{if(!window.webkit?.messageHandlers?.native){camMessage('請從已安裝的維運相機 V4 App 開啟');$('retry').hidden=true;$('permissionSettings').hidden=true;return;}try{let v=await native('settingsGet');if(v)S=validateSettings(v);}catch(e){console.warn(e);}resetSessionTime419();persist();defaultLens418();refreshLatest();orientUpdate();zoomUI();updateTorchUI();updateRatioUI();layoutPreview();if(typeof ResizeObserver!=='undefined')new ResizeObserver(layoutPreview).observe($('camera'));requestMark();await startCamera();})();
 
 

@@ -30,7 +30,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Verify JavaScript and time regression
-        run: node scripts/test-camera-time.cjs
+        run: |
+          node scripts/test-camera-time.cjs
+          node scripts/test-camera-preview.cjs
       - name: Check packaging script syntax
         run: bash -n scripts/build-unsigned.sh
   build-ios:
@@ -50,8 +52,8 @@ jobs:
       - name: Upload IPA
         uses: actions/upload-artifact@v4
         with:
-          name: CameraPro-V4.4.20-IPA
-          path: build/CameraPro-v4.4.20.ipa
+          name: CameraPro-V4.4.21-IPA
+          path: build/CameraPro-v4.4.21.ipa
           if-no-files-found: error
           retention-days: 7
       - name: Upload build log on failure

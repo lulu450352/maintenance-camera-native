@@ -49,6 +49,9 @@ final class CameraController: UIViewController, WKScriptMessageHandlerWithReply,
     private var hardware: AVCaptureEventInteraction?
     private var layoutRect = CGRect.zero
     private var loaded = false
+    private var previewWanted = false
+    private var previewGeneration = 0
+    private var sceneActive = false
     private var importReply: ((Any?,String?) -> Void)?
     private var importProviders: [NSItemProvider] = []
     private var importReading = false
@@ -75,6 +78,7 @@ final class CameraController: UIViewController, WKScriptMessageHandlerWithReply,
         engine.preview.videoGravity = .resizeAspectFill
         view.layer.addSublayer(engine.preview)
         engine.preview.isHidden = true
+        engine.preview.backgroundColor = UIColor.black.cgColor
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .default();config.allowsInlineMediaPlayback = true
         config.setURLSchemeHandler(store,forURLScheme:"nativephoto")
@@ -110,18 +114,19 @@ final class CameraController: UIViewController, WKScriptMessageHandlerWithReply,
             guard let self=self else{return};self.engine.preview.isHidden=true;self.hardware?.isEnabled=false;self.js("window.nativeCameraInterrupted?.()")
         })
         observers.append(nc.addObserver(forName:AVCaptureSession.runtimeErrorNotification,object:engine.session,queue:.main){[weak self] _ in
-            guard let self=self else{return};self.engine.preview.isHidden=true;self.hardware?.isEnabled=false;self.engine.invalidate();self.js("window.nativeCameraRuntimeError?.()")
+            guard let self=self else{return};self.previewWanted=false;self.previewGeneration += 1;self.engine.preview.isHidden=true;self.hardware?.isEnabled=false;self.engine.invalidate();self.js("window.nativeCameraRuntimeError?.()")
         })
-        observers.append(nc.addObserver(forName:AVCaptureSession.interruptionEndedNotification,object:engine.session,queue:.main){[weak self] _ in if UIApplication.shared.applicationState == .active { self?.foreground() }})
+        observers.append(nc.addObserver(forName:AVCaptureSession.interruptionEndedNotification,object:engine.session,queue:.main){[weak self] _ in if self?.sceneActive == true { self?.foreground() }})
         if let file=Bundle.main.url(forResource:"index",withExtension:"html",subdirectory:"CameraWeb") { web.loadFileURL(file,allowingReadAccessTo:file.deletingLastPathComponent()) }
         else { web.loadHTMLString("<h1>App 資源缺失，請重新編譯</h1>",baseURL:nil) }
     }
     deinit { observers.forEach { NotificationCenter.default.removeObserver($0) }; UIDevice.current.endGeneratingDeviceOrientationNotifications(); UIDevice.current.isBatteryMonitoringEnabled=false }
     override func viewDidLayoutSubviews() { super.viewDidLayoutSubviews(); updatePreviewFrame(); syncOrientation() }
     private func updatePreviewFrame() {
+        guard web != nil else { return }
         CATransaction.begin(); CATransaction.setDisableActions(true)
         let frame = layoutRect.offsetBy(dx:web.frame.minX,dy:web.frame.minY)
-        if engine.preview.frame != frame { engine.preview.frame = frame }; CATransaction.commit()
+        if frame.width > 2 && frame.height > 2 && engine.preview.frame != frame { engine.preview.frame = frame }; CATransaction.commit()
     }
     private func syncOrientation() {
         // Camera sensor and preview remain in the same portrait coordinate system.
@@ -139,8 +144,23 @@ final class CameraController: UIViewController, WKScriptMessageHandlerWithReply,
     }
 
     private func updateBattery() { let d=UIDevice.current; engine.setLowBattery(d.batteryLevel >= 0 && d.batteryLevel <= 0.20 && d.batteryState != .charging && d.batteryState != .full) }
-    fileprivate func background() { engine.preview.isHidden=true;hardware?.isEnabled=false;engine.stop();js("window.nativeBackground?.()") }
-    fileprivate func foreground() { if loaded { updatePreviewFrame();js("window.nativeForeground?.()") } }
+    private func revealPreview421() {
+        guard previewWanted, sceneActive, web != nil else { return }
+        updatePreviewFrame()
+        CATransaction.begin(); CATransaction.setDisableActions(true)
+        engine.preview.connection?.isEnabled = true
+        engine.preview.isHidden = false
+        CATransaction.commit()
+        syncOrientation()
+    }
+    fileprivate func background() {
+        sceneActive=false;previewWanted=false;previewGeneration += 1
+        engine.preview.isHidden=true;hardware?.isEnabled=false;engine.stop();js("window.nativeBackground?.()")
+    }
+    fileprivate func foreground() {
+        sceneActive=true
+        if loaded { revealPreview421();js("window.nativeForeground?.()") }
+    }
     private func js(_ code:String) { DispatchQueue.main.async { [weak self] in self?.web?.evaluateJavaScript(code,completionHandler:nil) } }
     // Suppress link/image previews while preserving text input and custom gestures.
     func webView(_ webView: WKWebView, contextMenuConfigurationForElement elementInfo: WKContextMenuElementInfo, completionHandler: @escaping (UIContextMenuConfiguration?) -> Void) {
@@ -148,7 +168,7 @@ final class CameraController: UIViewController, WKScriptMessageHandlerWithReply,
     }
     func webView(_ webView:WKWebView,didFinish navigation:WKNavigation!) { loaded=true;lastOrientationMessage="";syncOrientation() }
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-        loaded=false;engine.preview.isHidden=true;hardware?.isEnabled=false;engine.stop()
+        loaded=false;previewWanted=false;previewGeneration += 1;engine.preview.isHidden=true;hardware?.isEnabled=false;engine.stop()
         importReply=nil;importProviders.removeAll();webView.reload()
     }
     func picker(_ picker:PHPickerViewController,didFinishPicking results:[PHPickerResult]) {
@@ -207,9 +227,19 @@ final class CameraController: UIViewController, WKScriptMessageHandlerWithReply,
         case "rect": layoutRect=CGRect(x:number("x"),y:number("y"),width:max(0,number("w")),height:max(0,number("h")));updatePreviewFrame();ok(true)
         case "start":
             guard UIApplication.shared.applicationState != .background else {fail(CameraFailure(message:"App 不在前景"));return}
+            previewWanted=true;previewGeneration += 1;let generation=previewGeneration
             engine.start(front:b["front"] as? Bool ?? false,macro:b["macro"] as? Bool ?? false,profile:b["profile"] as? String ?? "balanced",zoom:number("zoom",1),torch:b["torch"] as? String ?? "off",previewFPS:number("fps",30)) { result in
-                DispatchQueue.main.async { if case .success = result, UIApplication.shared.applicationState == .active { self.updatePreviewFrame();self.engine.preview.connection?.isEnabled=true;self.engine.preview.isHidden=false;self.syncOrientation() };finish(result) }
+                DispatchQueue.main.async {
+                    if generation == self.previewGeneration {
+                        if case .success = result { self.revealPreview421() }
+                        else { self.previewWanted=false;self.engine.preview.isHidden=true }
+                    }
+                    finish(result)
+                }
             }
+        case "previewResume": revealPreview421();ok(true)
+        case "previewRebuild":
+            previewWanted=false;previewGeneration += 1;engine.preview.isHidden=true;hardware?.isEnabled=false;engine.invalidate();ok(true)
         case "cameraHealth":
             engine.queue.async {
                 let running=self.engine.session.isRunning, interrupted=self.engine.session.isInterrupted
@@ -247,7 +277,7 @@ final class CameraController: UIViewController, WKScriptMessageHandlerWithReply,
                 }catch{DispatchQueue.main.async{self.importReading=false;fail(error)}}
             }
         case "clearImports":importProviders.removeAll();ok(true)
-        case "stop":engine.preview.isHidden=true;hardware?.isEnabled=false;engine.stop();ok(true)
+        case "stop":previewWanted=false;previewGeneration += 1;engine.preview.isHidden=true;hardware?.isEnabled=false;engine.stop();ok(true)
         case "zoom":engine.zoom(number("value",1),discrete:b["discrete"] as? Bool ?? false,immediate:b["immediate"] as? Bool ?? false){finish($0)}
         case "torch":engine.torch(b["mode"] as? String ?? "off"){e in if let e=e{fail(e)}else{ok(true)}}
         case "focus":let p=CGPoint(x:number("x")-layoutRect.minX,y:number("y")-layoutRect.minY);let sensor=engine.preview.captureDevicePointConverted(fromLayerPoint:p);engine.focus(sensor,lock:b["lock"] as? Bool ?? false){finish($0)}

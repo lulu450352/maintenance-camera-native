@@ -1,0 +1,15 @@
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict'),path=require('node:path');
+const root=path.join(__dirname,'..'),h=fs.readFileSync(path.join(root,'CameraPro/CameraWeb/index.html'),'utf8'),swift=fs.readFileSync(path.join(root,'CameraPro/CameraEngine.swift'),'utf8'),controller=fs.readFileSync(path.join(root,'CameraPro/App.swift'),'utf8');
+const script=[...h.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/gi)].map(m=>m[1]).find(s=>s.includes('function normalizeZoom4414'));
+new vm.Script(script);
+const cut=(a,b)=>script.slice(script.indexOf(a),script.indexOf(b,script.indexOf(a)));
+const ctx=vm.createContext({});vm.runInContext('let front=false,sessionMacro418=false,nativeCaps={min:.5,max:20};'+cut('function normalizeZoom4414','// Coalesce touch samples.'),ctx);
+for(let i=0;i<30;i++){for(const z of [.5,.6,.7,.8,.9,1,2,20])assert.equal(vm.runInContext('clampNativeZoom('+z+')',ctx),z);assert.equal(vm.runInContext('normalizeZoom4414(1,false,false)',ctx),1);assert.equal(vm.runInContext('clampNativeZoom(.1)',ctx),.5);assert.equal(vm.runInContext('clampNativeZoom(25)',ctx),20);}
+vm.runInContext('front=true;nativeCaps={min:1,max:5}',ctx);assert.equal(vm.runInContext('clampNativeZoom(.5)',ctx),1);
+assert(swift.includes('.builtInTripleCamera, .builtInDualWideCamera, .builtInWideAngleCamera'));
+assert(controller.includes('generation == self.previewGeneration'));
+assert(script.includes('await syncPreview421(true)'));
+assert(script.includes("await native('previewRebuild')"));
+assert(!script.includes('if(ready){stopCamera();sleeping=true;}set440(true)'));
+assert(script.includes('panelObserver421.observe'));
+console.log('PASS: 30 zoom range cycles and preview recovery source checks (not a hardware test)');
