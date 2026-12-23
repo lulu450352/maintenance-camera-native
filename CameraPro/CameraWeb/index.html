@@ -666,7 +666,7 @@ updateLiveZoom=function(){};
 actualOpticalZoom=()=>zoom;digitalZoom=()=>1;
 zoomUI=function(){let z=Number(zoom.toFixed(1))+'x';if($('zoomResetText').textContent!==z){$('zoomResetText').textContent=z;$('zoomReset').setAttribute('aria-label','目前倍率 '+z+'，點一下恢復 1x');$('zoomLabel').textContent=z;}$('zoom').value=zoom;};
 stopCamera=function(){cancelMarkAnimation();markPose=null;focusDetailNext=false;manualDetail=false;cameraEpoch++;zoomDesired=null;ready=false;syncHardware(true);native('stop').catch(()=>{});resetFocusUI();lastDisplay=null;lastBounds=null;ctx.clearRect(0,0,preview.width,preview.height);lastMarkKey='';updateNativeStatus();};
-startCamera=async function(){if(cameraBusy||!nativeAppActive)return false;focusDetailNext=false;manualDetail=false;cameraBusy=true;ready=false;zoomDesired=null;syncHardware(true);let epoch=++cameraEpoch;$('empty').hidden=true;$('shutter').disabled=true;try{await syncPreview421(false);zoom=normalizeZoom4414(zoom,front,!!sessionMacro418);const result=await native('start',{front,macro:!!sessionMacro418,profile:S.powerProfile,zoom,torch:S.torchMode,fps:stablePreviewRate()});if(epoch!==cameraEpoch||sleeping||!nativeAppActive){return false;}if(result.front!==front)throw Error('鏡頭狀態不一致，請重試');nativeCaps=result;zoom=normalizeZoom4414(result.zoom,front,!!sessionMacro418);confirmedZoom418=zoom;await syncPreview421(true);if(epoch!==cameraEpoch||sleeping||!nativeAppActive)return false;ready=true;previewStarted4414=Date.now();lastRate=stablePreviewRate();syncHardware(true);zoomUI();updateTorchUI();updateNativeStatus();$('empty').hidden=true;$('shutter').disabled=false;activity();layoutPreview();requestMark();return true;}catch(e){ready=false;syncHardware(true);if(epoch===cameraEpoch){native('stop').catch(()=>{});camMessage('相機無法啟動：'+e.message);}return false;}finally{cameraBusy=false;}};
+startCamera=async function(){if(cameraBusy||!nativeAppActive)return false;focusDetailNext=false;manualDetail=false;cameraBusy=true;ready=false;zoomDesired=null;syncHardware(true);let epoch=++cameraEpoch;$('empty').hidden=true;$('shutter').disabled=true;try{await syncPreview421(false);if(epoch!==cameraEpoch||sleeping||!nativeAppActive)return false;zoom=normalizeZoom4414(zoom,front,!!sessionMacro418);const result=await native('start',{front,macro:!!sessionMacro418,profile:S.powerProfile,zoom,torch:S.torchMode,fps:stablePreviewRate()});if(epoch!==cameraEpoch||sleeping||!nativeAppActive){return false;}if(result.front!==front)throw Error('鏡頭狀態不一致，請重試');nativeCaps=result;zoom=normalizeZoom4414(result.zoom,front,!!sessionMacro418);confirmedZoom418=zoom;await syncPreview421(true);if(epoch!==cameraEpoch||sleeping||!nativeAppActive)return false;ready=true;previewStarted4414=Date.now();lastRate=stablePreviewRate();syncHardware(true);zoomUI();updateTorchUI();updateNativeStatus();$('empty').hidden=true;$('shutter').disabled=false;activity();layoutPreview();requestMark();return true;}catch(e){ready=false;syncHardware(true);if(epoch===cameraEpoch){native('stop').catch(()=>{});camMessage('相機無法啟動：'+e.message);}return false;}finally{cameraBusy=false;}};
 let nativeZoomFrame=0,lastZoomSent=0,zoomDiscrete417=false;
 function normalizeZoom4414(v,front,macro){const base=front?1:.5;return Math.max(base,Number.isFinite(v)&&v>0?v:1);}
 function clampNativeZoom(n){const base=front?1:.5;const lo=Math.max(base,Number(nativeCaps.min)||base);return Math.max(lo,Math.min(Number(nativeCaps.max)||20,n));}
@@ -1297,7 +1297,7 @@ action('closeGallery',async()=>{
  try{
   if(!$('settings').hidden){if(ready){sleeping=true;stopCamera();}defaultLens418();$('gallery').hidden=true;clearSelection();releaseUrls();return;}
   if(!nativeAppActive||document.hidden)return;
-  const needsReset=Math.abs(zoom-1)>0.0005||Math.abs(confirmedZoom418-1)>0.0005||zoomWorking||zoomDesired!==null;
+  const needsReset=nativeCaps.front!==front||Math.abs(zoom-1)>0.0005||Math.abs(confirmedZoom418-1)>0.0005||zoomWorking||zoomDesired!==null;
   defaultLens418();
   await syncPreview421(true);let usable=ready&&!needsReset&&await waitGalleryPreview417();
   if(!usable){
@@ -1330,7 +1330,7 @@ async function resumePreview421(){
     if(!canShoot()||cameraBusy||waking)return false;
     sleeping=false;dimmed=false;$('idleOverlay').hidden=true;
     await syncPreview421(true);
-    if(!ready&&!await wakeCamera(true))return false;
+    if(ready&&nativeCaps.front!==front){if(!await startCamera())return false;}else if(!ready&&!await wakeCamera(true))return false;
     lastMarkKey='';requestMark();activity();
     return true;
   })().catch(e=>{console.warn(e);if(canShoot())camMessage('相機預覽尚未恢復，請點擊重試');return false;}).finally(()=>{resumeJob421=null;});

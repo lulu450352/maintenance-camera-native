@@ -13,3 +13,26 @@ assert(script.includes("await native('previewRebuild')"));
 assert(!script.includes('if(ready){stopCamera();sleeping=true;}set440(true)'));
 assert(script.includes('panelObserver421.observe'));
 console.log('PASS: 30 zoom range cycles and preview recovery source checks (not a hardware test)');
+
+// Exercise the real UI resume functions with a deterministic fake native bridge.
+(async()=>{
+ const els=new Map(),calls=[];
+ const el=id=>{if(!els.has(id))els.set(id,{hidden:true,style:{},getBoundingClientRect:()=>({x:2,y:3,width:200,height:300})});return els.get(id);};
+ const mock=vm.createContext({$:el,console,clearTimeout,setTimeout,layoutPreview(){},native:async(op,p)=>{calls.push(op);return true;},canShoot:()=>true,requestMark(){},activity(){},camMessage(m){throw Error(m)},wakeCamera:async()=>{calls.push('wake');return true},startCamera:async()=>{calls.push('start');return true}});
+ vm.runInContext("let geometryKey='',nativeRect='',flashTimer=0,cameraBusy=false,waking=false,sleeping=false,dimmed=false,ready=true,lastMarkKey='',front=false,nativeCaps={front:false};"+cut('async function syncPreview421','// Recover after any modal transition'),mock);
+ for(let i=0;i<30;i++){
+   calls.length=0;vm.runInContext('ready=true;sleeping=false;nativeCaps.front=false',mock);
+   assert.deepEqual(await Promise.all([vm.runInContext('resumePreview421()',mock),vm.runInContext('resumePreview421()',mock)]),[true,true]);
+   assert.deepEqual(calls,['rect','previewResume']);
+   calls.length=0;vm.runInContext('ready=false',mock);
+   assert.equal(await vm.runInContext('resumePreview421()',mock),true);
+   assert.deepEqual(calls,['rect','previewResume','wake']);
+   calls.length=0;vm.runInContext('ready=true;nativeCaps.front=true',mock);
+   assert.equal(await vm.runInContext('resumePreview421()',mock),true);
+   assert.deepEqual(calls,['rect','previewResume','start']);
+   calls.length=0;el('idleOverlay').hidden=false;vm.runInContext('sleeping=true',mock);
+   assert.equal(await vm.runInContext('resumePreview421()',mock),false);
+   assert.deepEqual(calls,[]);el('idleOverlay').hidden=true;
+ }
+ console.log('PASS: 30 simulated modal resume, wake, lens change and intentional sleep cycles');
+})().catch(e=>{console.error(e);process.exitCode=1;});

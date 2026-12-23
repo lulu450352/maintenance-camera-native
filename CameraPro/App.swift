@@ -239,7 +239,19 @@ final class CameraController: UIViewController, WKScriptMessageHandlerWithReply,
             }
         case "previewResume": revealPreview421();ok(true)
         case "previewRebuild":
-            previewWanted=false;previewGeneration += 1;engine.preview.isHidden=true;hardware?.isEnabled=false;engine.invalidate();ok(true)
+            previewWanted=false;previewGeneration += 1;let generation=previewGeneration
+            engine.preview.isHidden=true;hardware?.isEnabled=false;engine.invalidate()
+            engine.queue.async {
+                DispatchQueue.main.async {
+                    if generation == self.previewGeneration {
+                        CATransaction.begin();CATransaction.setDisableActions(true)
+                        self.engine.preview.session=nil;self.engine.preview.session=self.engine.session
+                        self.engine.preview.videoGravity = .resizeAspectFill
+                        CATransaction.commit()
+                    }
+                    ok(true)
+                }
+            }
         case "cameraHealth":
             engine.queue.async {
                 let running=self.engine.session.isRunning, interrupted=self.engine.session.isInterrupted
