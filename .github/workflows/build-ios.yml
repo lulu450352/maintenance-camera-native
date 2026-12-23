@@ -1,38 +1,66 @@
 name: Build CameraPro IPA
 on:
+  push:
+    branches: [main]
+    paths:
+      - 'CameraPro/**'
+      - 'CameraPro.xcodeproj/**'
+      - 'scripts/**'
+      - '.github/workflows/build-ios.yml'
   workflow_dispatch:
     inputs:
       runner:
-        description: 'macOS 編譯主機（預設 Apple Silicon）'
+        description: 'macOS 編譯主機（預設 Intel，避開 ARM 容量不足）'
         required: true
         type: choice
-        default: macos-15
+        default: macos-15-intel
         options:
-          - macos-15
           - macos-15-intel
+          - macos-15
           - macos-26
 permissions:
   contents: read
+concurrency:
+  group: camera-ipa-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify JavaScript and time regression
+        run: node scripts/test-camera-time.cjs
+      - name: Check packaging script syntax
+        run: bash -n scripts/build-unsigned.sh
   build-ios:
-    runs-on: ${{ inputs.runner }}
+    needs: preflight
+    runs-on: ${{ inputs.runner || 'macos-15-intel' }}
     timeout-minutes: 30
     steps:
+      - uses: actions/checkout@v4
       - name: Check runner and iOS SDK
         run: |
           uname -m
           sw_vers
           xcodebuild -version
           xcrun --sdk iphoneos --show-sdk-version
-      - name: Checkout source
-        uses: actions/checkout@v4
       - name: Build, sign ad hoc and verify IPA
         run: bash scripts/build-unsigned.sh
       - name: Upload IPA
         uses: actions/upload-artifact@v4
         with:
-          name: CameraPro-V4.4.18-IPA
-          path: build/CameraPro-v4.4.18.ipa
+          name: CameraPro-V4.4.19-IPA
+          path: build/CameraPro-v4.4.19.ipa
           if-no-files-found: error
           retention-days: 7
-
+      - name: Upload build log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: CameraPro-build-diagnostics
+          path: |
+            build/xcodebuild.log
+            build/CameraPro.xcresult
+          if-no-files-found: ignore
+          retention-days: 7
